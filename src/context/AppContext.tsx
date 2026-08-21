@@ -1,0 +1,613 @@
+import React, { createContext, useContext, useState } from 'react';
+import { 
+  Role, 
+  SessionSubmission, 
+  Employee, 
+  SessionType, 
+  CostCenter, 
+  AuditLogEntry, 
+  ReconciliationRecord,
+  AgentActivity,
+  SessionLineItem,
+  LineItemStatus,
+  ValidationFlags
+} from '../types';
+import { 
+  initialEmployees, 
+  initialCostCenters, 
+  initialSessionTypes, 
+  initialSubmissions, 
+  initialAuditLogs, 
+  initialReconciliationRecords,
+  initialAgentActivities
+} from '../mock/seedData';
+
+export type TabType = 
+  | 'dashboard' 
+  | 'new_submission' 
+  | 'approvals' 
+  | 'workbench' 
+  | 'eib' 
+  | 'reconciliation' 
+  | 'audit' 
+  | 'admin';
+
+interface Toast {
+  id: string;
+  type: 'success' | 'error' | 'info' | 'warning';
+  title: string;
+  message: string;
+}
+
+interface AppContextType {
+  // Role & Navigation
+  currentRole: Role;
+  setCurrentRole: (role: Role) => void;
+  activeTab: TabType;
+  setActiveTab: (tab: TabType) => void;
+
+  // Data Collections
+  employees: Employee[];
+  costCenters: CostCenter[];
+  sessionTypes: SessionType[];
+  submissions: SessionSubmission[];
+  auditLogs: AuditLogEntry[];
+  reconciliationRecords: ReconciliationRecord[];
+  agentActivities: AgentActivity[];
+
+  // Toasts / Alerts
+  toasts: Toast[];
+  addToast: (type: Toast['type'], title: string, message: string) => void;
+  removeToast: (id: string) => void;
+
+  // Core Actions
+  createSubmission: (submission: Omit<SessionSubmission, 'id' | 'submissionDate' | 'agingDays' | 'validationFlags'>) => void;
+  approveSubmission: (submissionId: string, comments: string) => void;
+  rejectSubmission: (submissionId: string, reason: string) => void;
+  resolveLineItemException: (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => void;
+  bulkValidateSubmissions: (submissionIds: string[]) => void;
+  generateEIBBatch: () => void;
+  runSandboxSimulation: (shouldFail?: boolean) => void;
+  fixSandboxErrors: () => void;
+  promoteToProduction: () => void;
+  resolveReconciliation: (recId: string, resolutionNotes: string) => void;
+
+  // Admin Actions
+  addSessionType: (st: Omit<SessionType, 'id'>) => void;
+  updateSessionType: (st: SessionType) => void;
+  addCostCenter: (cc: CostCenter) => void;
+  updateCostCenter: (cc: CostCenter) => void;
+  adminActionOnSubmission: (submissionId: string, actionType: 'Modify' | 'Cancel' | 'Rescind', reason: string) => void;
+
+  // Utilities
+  resetDemoData: () => void;
+  runAutoAgentSuite: () => void;
+  isAgentDrawerOpen: boolean;
+  setIsAgentDrawerOpen: (open: boolean) => void;
+  isMobileMenuOpen: boolean;
+  setIsMobileMenuOpen: (open: boolean) => void;
+}
+
+const AppContext = createContext<AppContextType | undefined>(undefined);
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [currentRole, setCurrentRole] = useState<Role>('initiator');
+  const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+
+  const [employees, setEmployees] = useState<Employee[]>(initialEmployees);
+  const [costCenters, setCostCenters] = useState<CostCenter[]>(initialCostCenters);
+  const [sessionTypes, setSessionTypes] = useState<SessionType[]>(initialSessionTypes);
+  const [submissions, setSubmissions] = useState<SessionSubmission[]>(initialSubmissions);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(initialAuditLogs);
+  const [reconciliationRecords, setReconciliationRecords] = useState<ReconciliationRecord[]>(initialReconciliationRecords);
+  const [agentActivities, setAgentActivities] = useState<AgentActivity[]>(initialAgentActivities);
+
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState<boolean>(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+
+  const addToast = (type: Toast['type'], title: string, message: string) => {
+    const id = Math.random().toString(36).substring(2, 9);
+    setToasts((prev) => [...prev, { id, type, title, message }]);
+    setTimeout(() => {
+      removeToast(id);
+    }, 5000);
+  };
+
+  const removeToast = (id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const logAudit = (actor: string, role: string, action: string, submissionId: string, details: string) => {
+    const entry: AuditLogEntry = {
+      id: `AUD-${Math.floor(1000 + Math.random() * 9000)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      actor,
+      role,
+      action,
+      submissionId,
+      details,
+    };
+    setAuditLogs((prev) => [entry, ...prev]);
+  };
+
+  const logAgentActivity = (agentName: AgentActivity['agentName'], action: string, status: AgentActivity['status'], submissionId?: string) => {
+    const act: AgentActivity = {
+      id: `ACT-${Math.floor(100 + Math.random() * 900)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      agentName,
+      action,
+      status,
+      submissionId,
+    };
+    setAgentActivities((prev) => [act, ...prev]);
+  };
+
+  // Helper validation logic to evaluate business rules
+  const validateLineItemsAndFlags = (lineItems: SessionLineItem[], totalAmount: number): { items: SessionLineItem[], flags: ValidationFlags, hasExceptions: boolean } => {
+    let hasExceptions = false;
+    let eligibility = true;
+    let duplicates = true;
+    let terminated = true;
+    let costCenterValid = true;
+
+    // Check duplicate combinations across existing submissions
+    const existingDateEmployeeMap = new Set<string>();
+    submissions.forEach(sub => {
+      sub.lineItems.forEach(line => {
+        existingDateEmployeeMap.add(`${line.employeeEzid}_${line.dateOfService}_${line.sessionTypeId}`);
+      });
+    });
+
+    const evaluatedLines = lineItems.map((line) => {
+      let lineStatus: LineItemStatus = 'valid';
+      let exceptionMessage: string | undefined = undefined;
+
+      // Rule: Terminated Employee Exclusion
+      const emp = employees.find(e => e.ezid.toLowerCase() === line.employeeEzid.toLowerCase() || e.name.toLowerCase() === line.employeeName.toLowerCase());
+      if (emp && emp.status === 'Terminated') {
+        lineStatus = 'terminated_flag';
+        terminated = false;
+        hasExceptions = true;
+        exceptionMessage = `Terminated employee exclusion: ${emp.name} (EZID: ${emp.ezid}) is terminated in Workday. Route to Payroll off-cycle.`;
+      } 
+      // Rule: Duplicate prevention (same employee + date + session type)
+      else if (existingDateEmployeeMap.has(`${line.employeeEzid}_${line.dateOfService}_${line.sessionTypeId}`)) {
+        lineStatus = 'duplicate_flag';
+        duplicates = false;
+        hasExceptions = true;
+        exceptionMessage = `Duplicate session flag: ${line.employeeName} already has a ${line.sessionTypeName} session recorded on ${line.dateOfService}.`;
+      }
+      // Rule: Cost Center Split must total 100% and exist
+      const totalSplitPct = line.costCenterAllocations.reduce((acc, c) => acc + c.percentage, 0);
+      const invalidCC = line.costCenterAllocations.some(c => !costCenters.some(cc => cc.code === c.costCenterCode && cc.active));
+      if (totalSplitPct !== 100 || invalidCC) {
+        lineStatus = 'invalid_cost_center';
+        costCenterValid = false;
+        hasExceptions = true;
+        exceptionMessage = invalidCC 
+          ? `Cost center validation error: One or more selected cost centers are invalid or inactive.`
+          : `Split cost center error: Allocation percentages sum to ${totalSplitPct}%, must equal exactly 100%.`;
+      }
+
+      return {
+        ...line,
+        lineStatus,
+        exceptionMessage
+      };
+    });
+
+    const flags: ValidationFlags = {
+      eligibility,
+      duplicates,
+      terminated,
+      costCenter: costCenterValid,
+      approvalThreshold: true
+    };
+
+    return { items: evaluatedLines, flags, hasExceptions };
+  };
+
+  // Create New Submission
+  const createSubmission = (data: Omit<SessionSubmission, 'id' | 'submissionDate' | 'agingDays' | 'validationFlags'>) => {
+    const newId = `SUB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const requiredApprovalLevel = data.totalAmount > 2000 ? 'VP/SVP' : 'Manager/Director';
+    
+    const { items, flags, hasExceptions } = validateLineItemsAndFlags(data.lineItems, data.totalAmount);
+
+    const initialStatus = data.status === 'Draft' 
+      ? 'Draft' 
+      : hasExceptions 
+        ? 'Exception' 
+        : 'Pending Approval';
+
+    const newSub: SessionSubmission = {
+      id: newId,
+      initiatorName: data.initiatorName || 'Dr. Sarah Jenkins',
+      department: data.department,
+      submissionDate: new Date().toISOString().substring(0, 10),
+      status: initialStatus,
+      lineItems: items,
+      totalAmount: data.totalAmount,
+      requiredApprovalLevel,
+      approverAssigned: requiredApprovalLevel === 'VP/SVP' ? 'Dr. VP Harrison (SVP)' : 'O\'Brian (Manager)',
+      agingDays: 0,
+      validationFlags: flags
+    };
+
+    setSubmissions((prev) => [newSub, ...prev]);
+
+    logAudit(
+      newSub.initiatorName,
+      'Initiator',
+      initialStatus === 'Draft' ? 'SUBMISSION_DRAFTED' : 'SUBMISSION_CREATED',
+      newId,
+      `Submitted Session Pay request totaling $${data.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} for ${data.department}. Assigned approval level: ${requiredApprovalLevel}.`
+    );
+
+    logAgentActivity(
+      'Intake & Ingestion Agent',
+      `Parsed submission ${newId}. Verified template structure & auto-assigned ${requiredApprovalLevel} routing rule.`,
+      hasExceptions ? 'warning' : 'success',
+      newId
+    );
+
+    if (hasExceptions) {
+      logAgentActivity(
+        'Validation Agent',
+        `Auto-flagged exceptions on submission ${newId}: ${items.filter(i => i.lineStatus !== 'valid').map(i => i.lineStatus).join(', ')}`,
+        'warning',
+        newId
+      );
+      addToast('warning', 'Submission Flagged with Exceptions', `${newId} was created with validation flags requiring review.`);
+    } else {
+      addToast('success', 'Submission Created', `${newId} successfully routed to ${requiredApprovalLevel} for approval.`);
+    }
+  };
+
+  // Approve Submission
+  const approveSubmission = (submissionId: string, comments: string) => {
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.id === submissionId) {
+        return {
+          ...sub,
+          status: 'Approved',
+          approvalDate: new Date().toISOString().substring(0, 10),
+          approvalComments: comments || 'Approved by authorized authority.'
+        };
+      }
+      return sub;
+    }));
+
+    const roleName = currentRole === 'approver_vp' ? 'Approver (VP/SVP)' : 'Approver (Manager)';
+    logAudit('O\'Brian / Dr. Harrison', roleName, 'SUBMISSION_APPROVED', submissionId, `Approved submission. Note: "${comments || 'No comments'}"`);
+    logAgentActivity('Validation Agent', `Submission ${submissionId} approved by ${roleName}. Moved to Validation Workbench.`, 'success', submissionId);
+    addToast('success', 'Submission Approved', `${submissionId} has been approved and moved to the Compensation Reviewer queue.`);
+  };
+
+  // Reject Submission
+  const rejectSubmission = (submissionId: string, reason: string) => {
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.id === submissionId) {
+        return {
+          ...sub,
+          status: 'Rejected',
+          rejectionReason: reason
+        };
+      }
+      return sub;
+    }));
+
+    const roleName = currentRole === 'approver_vp' ? 'Approver (VP/SVP)' : 'Approver (Manager)';
+    logAudit('Approver', roleName, 'SUBMISSION_REJECTED', submissionId, `Rejected submission. Reason: "${reason}"`);
+    logAgentActivity('Exception & Resolution Agent', `Submission ${submissionId} rejected by approver. Returned to Initiator with feedback: ${reason}`, 'error', submissionId);
+    addToast('error', 'Submission Rejected', `${submissionId} rejected and returned to Initiator.`);
+  };
+
+  // Resolve Line Item Exception in Reviewer Workbench
+  const resolveLineItemException = (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => {
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.id === submissionId) {
+        const updatedLines = sub.lineItems.map((line) => {
+          if (line.id === lineItemId) {
+            const merged = { ...line, ...updatedLine };
+            // Recalculate line amount if units or unitRate updated
+            if (updatedLine.units !== undefined || updatedLine.unitRate !== undefined) {
+              merged.lineAmount = merged.units * merged.unitRate;
+            }
+            merged.lineStatus = 'valid';
+            merged.exceptionMessage = undefined;
+            return merged;
+          }
+          return line;
+        });
+
+        const newTotal = updatedLines.reduce((acc, l) => acc + l.lineAmount, 0);
+        const remainingExceptions = updatedLines.some(l => l.lineStatus !== 'valid');
+
+        return {
+          ...sub,
+          lineItems: updatedLines,
+          totalAmount: newTotal,
+          status: remainingExceptions ? 'Exception' : 'Validated',
+          validationFlags: {
+            ...sub.validationFlags,
+            eligibility: true,
+            duplicates: true,
+            terminated: true,
+            costCenter: true
+          }
+        };
+      }
+      return sub;
+    }));
+
+    logAudit('Compensation Reviewer', 'Reviewer', 'EXCEPTION_RESOLVED', submissionId, `Corrected line item ${lineItemId} in submission ${submissionId}.`);
+    logAgentActivity('Exception & Resolution Agent', `Resolved line item exception on ${submissionId}. Line item updated & marked valid.`, 'success', submissionId);
+    addToast('success', 'Exception Resolved', `Updated line item in ${submissionId}.`);
+  };
+
+  // Bulk Validate Submissions
+  const bulkValidateSubmissions = (submissionIds: string[]) => {
+    setSubmissions((prev) => prev.map((sub) => {
+      if (submissionIds.includes(sub.id)) {
+        return {
+          ...sub,
+          status: 'Validated',
+          validatedBy: 'Compensation Reviewer',
+          validatedDate: new Date().toISOString().substring(0, 10),
+          validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true }
+        };
+      }
+      return sub;
+    }));
+
+    submissionIds.forEach(id => {
+      logAudit('Compensation Reviewer', 'Reviewer', 'SUBMISSION_VALIDATED', id, `Bulk validated submission ${id}.`);
+    });
+    logAgentActivity('Validation Agent', `Bulk validated ${submissionIds.length} approved submissions. Ready for EIB master batching.`, 'success');
+    addToast('success', 'Submissions Validated', `${submissionIds.length} submissions marked as Validated.`);
+  };
+
+  // Generate EIB Batch
+  const generateEIBBatch = () => {
+    let count = 0;
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.status === 'Validated') {
+        count++;
+        return { ...sub, status: 'In EIB Batch' };
+      }
+      return sub;
+    }));
+
+    if (count > 0) {
+      logAudit('Compensation Reviewer', 'Reviewer', 'EIB_BATCH_GENERATED', 'BATCH-MASTER', `Consolidated ${count} validated submissions into Workday EIB Master Template.`);
+      logAgentActivity('EIB Generation Agent', `Auto-converted ${count} validated submissions into Workday EIB XML format.`, 'info');
+      addToast('success', 'EIB Batch Generated', `${count} submissions added to Workday EIB Master File.`);
+    } else {
+      addToast('info', 'No Validated Submissions', 'There are no submissions in Validated status to batch.');
+    }
+  };
+
+  // Run Sandbox Simulation
+  const runSandboxSimulation = (shouldFail: boolean = false) => {
+    let batchCount = 0;
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.status === 'In EIB Batch' || sub.status === 'Uploaded to Sandbox' || sub.status === 'Sandbox Error') {
+        batchCount++;
+        if (shouldFail) {
+          return {
+            ...sub,
+            status: 'Sandbox Error',
+            sandboxLoadSuccess: false,
+            sandboxErrors: ['Workday Error 4012: Cost Center CC-4521-UNK inactive in Costing Company hierarchy.', 'Workday Error 8011: Date of Service precedes active employment start.']
+          };
+        } else {
+          return {
+            ...sub,
+            status: 'Uploaded to Sandbox',
+            sandboxLoadSuccess: true,
+            sandboxErrors: []
+          };
+        }
+      }
+      return sub;
+    }));
+
+    if (shouldFail) {
+      logAudit('SPAA Workday Integration Agent', 'AI System Agent', 'SANDBOX_LOAD_FAILED', 'BATCH-MASTER', 'Workday Sandbox returned 2 load errors: Cost Center inactive & Date of service range mismatch.');
+      logAgentActivity('Workday Integration Agent', 'Workday Sandbox validation returned 2 structural errors.', 'error');
+      addToast('error', 'Sandbox Load Failed', 'Workday Sandbox returned load errors. Please resolve errors before promoting.');
+    } else {
+      logAudit('SPAA Workday Integration Agent', 'AI System Agent', 'SANDBOX_LOAD_SUCCESS', 'BATCH-MASTER', 'Workday Sandbox 100% Clean Load achieved. All rows validated.');
+      logAgentActivity('Workday Integration Agent', 'Workday Sandbox load completed with 100% clean verification. Ready for Production promotion.', 'success');
+      addToast('success', '100% Clean Sandbox Load', 'Workday Sandbox validation passed cleanly! Production promotion unlocked.');
+    }
+  };
+
+  // Fix Sandbox Errors
+  const fixSandboxErrors = () => {
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.status === 'Sandbox Error') {
+        const updatedLines = sub.lineItems.map((line) => {
+          const updatedAllocations = line.costCenterAllocations.map(c => 
+            c.costCenterCode === 'CC-4521-UNK' ? { ...c, costCenterCode: 'CC-9010-EXEC' } : c
+          );
+          return { ...line, costCenterAllocations: updatedAllocations, lineStatus: 'valid' as const };
+        });
+        return {
+          ...sub,
+          lineItems: updatedLines,
+          status: 'Uploaded to Sandbox',
+          sandboxLoadSuccess: true,
+          sandboxErrors: []
+        };
+      }
+      return sub;
+    }));
+
+    logAudit('Compensation Reviewer', 'Reviewer', 'SANDBOX_ERRORS_RESOLVED', 'BATCH-MASTER', 'Corrected invalid cost center allocation CC-4521-UNK -> CC-9010-EXEC.');
+    logAgentActivity('Workday Integration Agent', 'Autonomous correction applied to Sandbox error patterns. Re-verified 100% clean load.', 'success');
+    addToast('success', 'Sandbox Errors Corrected', 'Updated cost center allocations to active Workday costing structure.');
+  };
+
+  // Promote to Production
+  const promoteToProduction = () => {
+    let count = 0;
+    const today = new Date().toISOString().substring(0, 10);
+
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.status === 'Uploaded to Sandbox' && sub.sandboxLoadSuccess) {
+        count++;
+        return {
+          ...sub,
+          status: 'Posted to Production',
+          postedDate: today
+        };
+      }
+      return sub;
+    }));
+
+    if (count > 0) {
+      logAudit('SPAA Workday Integration Agent', 'AI System Agent', 'POSTED_TO_PRODUCTION', 'WORKDAY-PROD', `Promoted ${count} clean submissions to Workday Payroll Production.`);
+      logAgentActivity('Workday Integration Agent', `Successfully posted ${count} submissions to Workday Payroll Production for upcoming biweekly run.`, 'success');
+      addToast('success', 'Posted to Workday Production', `${count} session pay submissions posted to Production Payroll!`);
+    } else {
+      addToast('warning', 'No Clean Sandbox Batch', 'Must achieve 100% Clean Sandbox Load before promoting to Production.');
+    }
+  };
+
+  // Resolve Reconciliation Discrepancy
+  const resolveReconciliation = (recId: string, resolutionNotes: string) => {
+    setReconciliationRecords((prev) => prev.map((r) => {
+      if (r.id === recId) {
+        return {
+          ...r,
+          status: 'Matched',
+          actualPaidAmount: r.postedAmount,
+          resolutionNotes: `Resolved: ${resolutionNotes}`
+        };
+      }
+      return r;
+    }));
+
+    logAudit('Compensation Reviewer', 'Reviewer', 'RECONCILIATION_RESOLVED', recId, `Resolved payroll discrepancy: ${resolutionNotes}`);
+    logAgentActivity('Reconciliation & Audit Agent', `Reconciliation record ${recId} resolved and matched to Workday Activity Pay Detail.`, 'success');
+    addToast('success', 'Reconciliation Resolved', `Updated payment record ${recId}.`);
+  };
+
+  // Admin Actions
+  const addSessionType = (st: Omit<SessionType, 'id'>) => {
+    const id = `ST-${Math.floor(10 + Math.random() * 90)}`;
+    const newSt = { ...st, id };
+    setSessionTypes((prev) => [...prev, newSt]);
+    logAudit('Administrator', 'Admin', 'SESSION_TYPE_CREATED', id, `Created session type "${st.name}" with rate $${st.defaultRate}`);
+    addToast('success', 'Session Type Added', `Added ${st.name} to rate reference table.`);
+  };
+
+  const updateSessionType = (st: SessionType) => {
+    setSessionTypes((prev) => prev.map(item => item.id === st.id ? st : item));
+    logAudit('Administrator', 'Admin', 'SESSION_TYPE_UPDATED', st.id, `Updated rate table for ${st.name}`);
+    addToast('success', 'Session Type Updated', `Saved changes for ${st.name}`);
+  };
+
+  const addCostCenter = (cc: CostCenter) => {
+    setCostCenters((prev) => [...prev, cc]);
+    logAudit('Administrator', 'Admin', 'COST_CENTER_CREATED', cc.code, `Added cost center ${cc.code}`);
+    addToast('success', 'Cost Center Added', `Added ${cc.code} to costing company hierarchy.`);
+  };
+
+  const updateCostCenter = (cc: CostCenter) => {
+    setCostCenters((prev) => prev.map(c => c.code === cc.code ? cc : c));
+    logAudit('Administrator', 'Admin', 'COST_CENTER_UPDATED', cc.code, `Updated cost center ${cc.code}`);
+    addToast('success', 'Cost Center Updated', `Saved updates for ${cc.code}`);
+  };
+
+  const adminActionOnSubmission = (submissionId: string, actionType: 'Modify' | 'Cancel' | 'Rescind', reason: string) => {
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.id === submissionId) {
+        return {
+          ...sub,
+          status: actionType === 'Cancel' ? 'Rejected' : actionType === 'Rescind' ? 'Draft' : sub.status,
+          rejectionReason: actionType === 'Cancel' ? `Cancelled by Admin: ${reason}` : sub.rejectionReason
+        };
+      }
+      return sub;
+    }));
+
+    logAudit('Administrator', 'Admin', `SUBMISSION_${actionType.toUpperCase()}`, submissionId, `Admin executed ${actionType} on ${submissionId}. Mandatory Reason: "${reason}"`);
+    logAgentActivity('Exception & Resolution Agent', `Admin override: ${actionType} applied to ${submissionId}. Reason: ${reason}`, 'warning', submissionId);
+    addToast('info', `Submission ${actionType}ed`, `Admin action ${actionType} recorded for ${submissionId}.`);
+  };
+
+  // Reset Demo Data
+  const resetDemoData = () => {
+    setEmployees(initialEmployees);
+    setCostCenters(initialCostCenters);
+    setSessionTypes(initialSessionTypes);
+    setSubmissions(initialSubmissions);
+    setAuditLogs(initialAuditLogs);
+    setReconciliationRecords(initialReconciliationRecords);
+    setAgentActivities(initialAgentActivities);
+    addToast('info', 'Demo State Reset', 'Restored all seed submissions, audit logs, and reference tables.');
+  };
+
+  // Trigger SPAA Auto-Agent Suite Simulation
+  const runAutoAgentSuite = () => {
+    setIsAgentDrawerOpen(true);
+    logAgentActivity('Intake & Ingestion Agent', 'Initiated automated biweekly intake scan across department portals.', 'info');
+    setTimeout(() => {
+      logAgentActivity('Validation Agent', 'Ran automated eligibility, duplicate, and cost center checks across active queue.', 'success');
+      logAgentActivity('EIB Generation Agent', 'Prepared master EIB batch candidate list.', 'info');
+      addToast('success', 'SPAA Agent Suite Triggered', '6 Autonomous Agents scanned queue and executed business rule checks.');
+    }, 1200);
+  };
+
+  return (
+    <AppContext.Provider value={{
+      currentRole,
+      setCurrentRole,
+      activeTab,
+      setActiveTab,
+      employees,
+      costCenters,
+      sessionTypes,
+      submissions,
+      auditLogs,
+      reconciliationRecords,
+      agentActivities,
+      toasts,
+      addToast,
+      removeToast,
+      createSubmission,
+      approveSubmission,
+      rejectSubmission,
+      resolveLineItemException,
+      bulkValidateSubmissions,
+      generateEIBBatch,
+      runSandboxSimulation,
+      fixSandboxErrors,
+      promoteToProduction,
+      resolveReconciliation,
+      addSessionType,
+      updateSessionType,
+      addCostCenter,
+      updateCostCenter,
+      adminActionOnSubmission,
+      resetDemoData,
+      runAutoAgentSuite,
+      isAgentDrawerOpen,
+      setIsAgentDrawerOpen,
+      isMobileMenuOpen,
+      setIsMobileMenuOpen
+    }}>
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) throw new Error('useApp must be used within an AppProvider');
+  return context;
+};

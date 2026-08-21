@@ -1,0 +1,110 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased min-h-screen font-sans;
+  }
+
+  h1, h2, h3, .font-heading {
+    font-family: Lora, Leitura, Georgia, serif;
+    letter-spacing: -0.025em;
+  }
+}
+
+/* HealthyME / Montefiore Brand Utilities */
+.text-brand-navy { color: #003769; }
+.bg-brand-navy { background-color: #003769; }
+.text-brand-teal { color: #009480; }
+.bg-brand-teal { background-color: #009480; }
+.text-brand-mint { color: #acd3c0; }
+.bg-brand-mint { background-color: #acd3c0; }
+.text-brand-light-blue { color: #e6f0f5; }
+.bg-brand-light-blue { background-color: #e6f0f5; }
+
+/* HealthyME / Montefiore Brand Gradient Mesh & Colored Bars */
+.gradient-mesh {
+  background: linear-gradient(135deg, #e6f0f5 0%, #94c5e3 40%, #009480 85%, #003769 100%);
+}
+
+.gradient-mesh-card {
+  background: linear-gradient(135deg, rgba(230, 240, 245, 0.9) 0%, rgba(148, 197, 227, 0.4) 60%, rgba(0, 148, 128, 0.15) 100%);
+}
+
+/* HealthyME Translucent Colored Bars (Supporting Background Elements) */
+.colored-bar-mint {
+  background-color: rgba(172, 211, 192, 0.35);
+  border-radius: 9999px;
+}
+
+.colored-bar-blue {
+  background-color: rgba(148, 197, 227, 0.3);
+  border-radius: 9999px;
+}
+
+.colored-bar-light {
+  background-color: rgba(230, 240, 245, 0.25);
+  border-radius: 9999px;
+}
+
+/* Brand Circle Callout Component */
+.circle-callout {
+  border-radius: 9999px;
+  background-color: #003769;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1rem;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  transition: all 300ms ease;
+}
+
+.circle-callout:hover {
+  transform: scale(1.05);
+}
+
+.circle-callout-mint {
+  color: #acd3c0;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Custom scrollbars for data-dense tables & dropdown selects */
+::-webkit-scrollbar, select::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track, select::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+::-webkit-scrollbar-thumb, select::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover, select::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+select option {
+  padding: 6px 10px;
+}
+
+/* Badge styles */
+.badge-draft { @apply bg-slate-100 text-slate-700 border border-slate-300; }
+.badge-pending { @apply bg-amber-50 text-amber-800 border border-amber-300; }
+.badge-approved { background-color: #eff6ff; color: #003769; border: 1px solid #d1e4ef; }
+.badge-exception { @apply bg-rose-50 text-rose-800 border border-rose-300; }
+.badge-validated { background-color: #f0fdfa; color: #009480; border: 1px solid #ccfbf1; }
+.badge-eib { @apply bg-indigo-50 text-indigo-800 border border-indigo-300; }
+.badge-sandbox-error { @apply bg-pink-50 text-pink-800 border border-pink-300; }
+.badge-production { @apply bg-emerald-50 text-emerald-800 border border-emerald-300; }
+.badge-reconciled { @apply bg-cyan-50 text-cyan-800 border border-cyan-300; }
