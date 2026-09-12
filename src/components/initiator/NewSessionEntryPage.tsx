@@ -17,7 +17,20 @@ import {
 import { CustomScrollableSelect, SelectOption } from '../common/CustomScrollableSelect';
 
 export const NewSessionEntryPage: React.FC = () => {
-  const { employees, costCenters, sessionTypes, createSubmission, submissions, setActiveTab } = useApp();
+  const { 
+    employees, 
+    costCenters, 
+    sessionTypes, 
+    createSubmission, 
+    submissions, 
+    setActiveTab,
+    currentPayrollCycle,
+    availablePayrollCycles 
+  } = useApp();
+
+  const [initiatorName, setInitiatorName] = useState('Dr. Sarah Jenkins');
+  const [department, setDepartment] = useState('Cardiology');
+  const [payrollCycle, setPayrollCycle] = useState<string>(currentPayrollCycle);
 
   const employeeOptions: SelectOption[] = employees.map(e => ({
     value: e.ezid,
@@ -38,9 +51,6 @@ export const NewSessionEntryPage: React.FC = () => {
     badgeColor: 'bg-amber-100 text-amber-800'
   }));
 
-  const [initiatorName, setInitiatorName] = useState('Dr. Sarah Jenkins');
-  const [department, setDepartment] = useState('Cardiology');
-
   // Initial line item state
   const [lineItems, setLineItems] = useState<SessionLineItem[]>([
     {
@@ -54,7 +64,7 @@ export const NewSessionEntryPage: React.FC = () => {
       units: 4,
       unitRate: 175.00,
       lineAmount: 700.00,
-      costCenterAllocations: [{ costCenterCode: 'CC-1010-CARD', percentage: 100, amount: 700.00 }],
+      costCenterAllocations: [{ costCenterCode: 'CC-PFG-CARD-110', percentage: 100, amount: 700.00 }],
       lineStatus: 'valid'
     }
   ]);
@@ -78,7 +88,7 @@ export const NewSessionEntryPage: React.FC = () => {
       units: 2,
       unitRate: defaultSt ? defaultSt.defaultRate : 175,
       lineAmount: defaultSt ? 2 * defaultSt.defaultRate : 350,
-      costCenterAllocations: [{ costCenterCode: costCenters[0]?.code || 'CC-1010-CARD', percentage: 100, amount: defaultSt ? 2 * defaultSt.defaultRate : 350 }],
+      costCenterAllocations: [{ costCenterCode: costCenters[0]?.code || 'CC-PFG-CARD-110', percentage: 100, amount: defaultSt ? 2 * defaultSt.defaultRate : 350 }],
       lineStatus: 'valid'
     };
     setLineItems([...lineItems, newLine]);
@@ -104,23 +114,27 @@ export const NewSessionEntryPage: React.FC = () => {
         }
 
         if (updates.sessionTypeId !== undefined) {
-          const st = sessionTypes.find(s => s.id === updates.sessionTypeId);
-          if (st) {
-            updated.sessionTypeName = st.name;
-            if (!st.editable) {
-              updated.unitRate = st.defaultRate;
+          const matchedSt = sessionTypes.find(st => st.id === updates.sessionTypeId);
+          if (matchedSt) {
+            updated.sessionTypeName = matchedSt.name;
+            if (!matchedSt.editable) {
+              updated.unitRate = matchedSt.defaultRate;
             }
           }
         }
 
-        const units = updates.units !== undefined ? updates.units : item.units;
-        const rate = updates.unitRate !== undefined ? updates.unitRate : item.unitRate;
+        const units = updates.units !== undefined ? updates.units : updated.units;
+        const rate = updates.unitRate !== undefined ? updates.unitRate : updated.unitRate;
         updated.lineAmount = units * rate;
 
-        updated.costCenterAllocations = updated.costCenterAllocations.map(c => ({
-          ...c,
-          amount: (updated.lineAmount * c.percentage) / 100
-        }));
+        // Auto-adjust 100% allocation if single cost center
+        if (updated.costCenterAllocations.length === 1) {
+          updated.costCenterAllocations = [{
+            costCenterCode: updated.costCenterAllocations[0].costCenterCode,
+            percentage: 100,
+            amount: updated.lineAmount
+          }];
+        }
 
         return updated;
       }
@@ -175,28 +189,33 @@ export const NewSessionEntryPage: React.FC = () => {
     }));
   };
 
-  const getLineWarnings = (line: SessionLineItem) => {
+  // Validate line item live
+  const getLineValidationWarnings = (line: SessionLineItem) => {
     const warnings: string[] = [];
     const emp = employees.find(e => e.ezid.toLowerCase() === line.employeeEzid.toLowerCase());
-    
-    if (emp && emp.status === 'Terminated') {
-      warnings.push(`TERMINATED EMPLOYEE: ${emp.name} is inactive in Workday HRIS. System will exclude from batch.`);
+
+    if (!emp) {
+      warnings.push(`EZID '${line.employeeEzid}' not found in HR roster.`);
+    } else if (emp.status === 'Terminated') {
+      warnings.push(`Employee terminated in Workday. Session pay must be routed to Payroll off-cycle.`);
     }
 
+    // Duplicate check in other submissions
     const isDup = submissions.some(sub => 
       sub.lineItems.some(l => 
-        l.employeeEzid.toLowerCase() === line.employeeEzid.toLowerCase() && 
+        l.employeeEzid.toLowerCase() === line.employeeEzid.toLowerCase() &&
         l.dateOfService === line.dateOfService &&
         l.sessionTypeId === line.sessionTypeId
       )
     );
     if (isDup) {
-      warnings.push(`DUPLICATE WARNING: A ${line.sessionTypeName} session already exists for ${line.employeeEzid} on ${line.dateOfService}.`);
+      warnings.push(`Duplicate session detected for ${line.employeeName} on ${line.dateOfService}.`);
     }
 
-    const splitSum = line.costCenterAllocations.reduce((sum, c) => sum + (c.percentage || 0), 0);
-    if (splitSum !== 100) {
-      warnings.push(`SPLIT ERROR: Cost center percentages sum to ${splitSum}%. Must total 100%.`);
+    // Cost center sum check
+    const totalAllocPct = line.costCenterAllocations.reduce((acc, c) => acc + c.percentage, 0);
+    if (totalAllocPct !== 100) {
+      warnings.push(`Cost center allocation total is ${totalAllocPct}% (must equal exactly 100%).`);
     }
 
     return warnings;
@@ -204,6 +223,7 @@ export const NewSessionEntryPage: React.FC = () => {
 
   const handleSubmit = (isDraft: boolean = false) => {
     createSubmission({
+      payrollCycle,
       initiatorName,
       department,
       status: isDraft ? 'Draft' : 'Pending Approval',
@@ -223,6 +243,9 @@ export const NewSessionEntryPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="bg-white/10 text-[#acd3c0] text-xs font-extrabold px-2.5 py-0.5 rounded-full border border-white/20 uppercase tracking-wide">
               New Submission Form
+            </span>
+            <span className="bg-teal-500/30 text-[#acd3c0] text-xs font-bold px-2.5 py-0.5 rounded-full border border-teal-400/40">
+              Cycle: {payrollCycle}
             </span>
           </div>
           <h1 className="text-2xl font-serif font-bold tracking-tight text-white mt-1">New Session Entry Portal</h1>
@@ -249,7 +272,7 @@ export const NewSessionEntryPage: React.FC = () => {
       </div>
 
       {/* Header Metadata Form */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-2xs">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-2xs">
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">Initiator Name</label>
           <div className="relative">
@@ -257,7 +280,7 @@ export const NewSessionEntryPage: React.FC = () => {
               type="text"
               value={initiatorName}
               onChange={(e) => setInitiatorName(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#003769] focus:outline-none"
+              className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#003769] focus:outline-hidden"
             />
             <User className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
           </div>
@@ -268,7 +291,7 @@ export const NewSessionEntryPage: React.FC = () => {
           <select
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#003769] focus:outline-none"
+            className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#003769] focus:outline-hidden"
           >
             <option value="Cardiology">Cardiology</option>
             <option value="Surgery">Surgery</option>
@@ -282,13 +305,26 @@ export const NewSessionEntryPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Submission Date</label>
-          <input
-            type="text"
-            disabled
-            value={new Date().toISOString().substring(0, 10)}
-            className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 cursor-not-allowed"
-          />
+          <label className="block text-xs font-bold text-slate-600 mb-1">Payroll Cycle</label>
+          <select
+            value={payrollCycle}
+            onChange={(e) => setPayrollCycle(e.target.value)}
+            className="w-full bg-teal-50/50 border border-teal-300 rounded-lg px-3 py-2 text-xs font-bold text-teal-900 focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+          >
+            {availablePayrollCycles.map(c => (
+              <option key={c} value={c}>
+                {c} {c === currentPayrollCycle ? '(Active Period)' : '(Prior Period)'}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">Submission Tracking ID</label>
+          <div className="bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono font-bold text-[#003769] flex items-center justify-between">
+            <span>SUB-{payrollCycle}-XXXX</span>
+            <span className="text-[10px] font-sans font-medium text-slate-400 uppercase">Auto-Generated</span>
+          </div>
         </div>
       </div>
 
@@ -337,7 +373,7 @@ export const NewSessionEntryPage: React.FC = () => {
           {lineItems.map((line, idx) => {
             const st = sessionTypes.find(s => s.id === line.sessionTypeId);
             const isEditableRate = st?.editable || false;
-            const warnings = getLineWarnings(line);
+            const warnings = getLineValidationWarnings(line);
             const hasError = warnings.length > 0;
 
             return (
@@ -512,7 +548,7 @@ export const NewSessionEntryPage: React.FC = () => {
                 </div>
 
                 {/* Line Warnings Banner */}
-                {warnings.map((w, wIdx) => (
+                {warnings.map((w: string, wIdx: number) => (
                   <div key={wIdx} className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
                     <span>{w}</span>

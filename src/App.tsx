@@ -13,6 +13,8 @@ import { AuditLogView } from './components/audit/AuditLogView';
 import { AdminConsole } from './components/admin/AdminConsole';
 import { AgentHubDrawer } from './components/agent/AgentHubDrawer';
 import { FloatingBotButton } from './components/agent/FloatingBotButton';
+import { CostCenterReportModal } from './components/reports/CostCenterReportModal';
+import { EmployeeSessionLookupModal } from './components/search/EmployeeSessionLookupModal';
 
 const MainLayout: React.FC = () => {
   const { activeTab } = useApp();
@@ -53,6 +55,8 @@ const MainLayout: React.FC = () => {
       </div>
       <FloatingBotButton />
       <AgentHubDrawer />
+      <CostCenterReportModal />
+      <EmployeeSessionLookupModal />
       <ToastContainer />
     </div>
   );

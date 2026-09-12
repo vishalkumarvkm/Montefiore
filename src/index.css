@@ -102,7 +102,8 @@ select option {
 .badge-draft { @apply bg-slate-100 text-slate-700 border border-slate-300; }
 .badge-pending { @apply bg-amber-50 text-amber-800 border border-amber-300; }
 .badge-approved { background-color: #eff6ff; color: #003769; border: 1px solid #d1e4ef; }
-.badge-exception { @apply bg-rose-50 text-rose-800 border border-rose-300; }
+.badge-exception { @apply bg-amber-50 text-amber-900 border border-amber-300; }
+.badge-attention-required { @apply bg-amber-50 text-amber-900 border border-amber-300 font-medium; }
 .badge-validated { background-color: #f0fdfa; color: #009480; border: 1px solid #ccfbf1; }
 .badge-eib { @apply bg-indigo-50 text-indigo-800 border border-indigo-300; }
 .badge-sandbox-error { @apply bg-pink-50 text-pink-800 border border-pink-300; }

@@ -14,7 +14,9 @@ import {
   RefreshCw,
   Search,
   Filter,
-  Eye
+  Eye,
+  Download,
+  Building
 } from 'lucide-react';
 
 export const ValidationWorkbench: React.FC = () => {
@@ -24,7 +26,10 @@ export const ValidationWorkbench: React.FC = () => {
     bulkValidateSubmissions, 
     costCenters, 
     employees, 
-    sessionTypes 
+    sessionTypes,
+    exportDepartmentExcel,
+    currentPayrollCycle,
+    availablePayrollCycles
   } = useApp();
 
   const [selectedSub, setSelectedSub] = useState<SessionSubmission | null>(null);
@@ -33,11 +38,17 @@ export const ValidationWorkbench: React.FC = () => {
   const [editUnits, setEditUnits] = useState(0);
   const [editRate, setEditRate] = useState(0);
   const [editCostCenter, setEditCostCenter] = useState('');
+  const [deptFilter, setDeptFilter] = useState('ALL');
+  const [cycleFilter, setCycleFilter] = useState('ALL');
 
-  // Submissions that need validation check (Approved or Exception status)
-  const validationQueue = submissions.filter(
-    (sub) => sub.status === 'Approved' || sub.status === 'Exception'
-  );
+  // Submissions that need validation check (Approved or Attention Required)
+  const validationQueue = submissions.filter((sub) => {
+    const isTargetStatus = sub.status === 'Approved' || sub.status === 'Exception' || sub.status === 'Attention Required';
+    if (!isTargetStatus) return false;
+    const matchDept = deptFilter === 'ALL' || sub.department === deptFilter;
+    const matchCycle = cycleFilter === 'ALL' || (sub.payrollCycle || currentPayrollCycle) === cycleFilter;
+    return matchDept && matchCycle;
+  });
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
@@ -100,6 +111,55 @@ export const ValidationWorkbench: React.FC = () => {
         </div>
       </div>
 
+      {/* Filter Toolbar & Department Export */}
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-xs font-bold text-slate-600">Cycle:</span>
+            <select
+              value={cycleFilter}
+              onChange={(e) => setCycleFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-hidden"
+            >
+              <option value="ALL">All Cycles</option>
+              {availablePayrollCycles.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Building className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-xs font-bold text-slate-600">Dept:</span>
+            <select
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-hidden"
+            >
+              <option value="ALL">All Departments</option>
+              <option value="Cardiology">Cardiology</option>
+              <option value="Surgery">Surgery</option>
+              <option value="Pediatrics">Pediatrics</option>
+              <option value="Emergency Medicine">Emergency Medicine</option>
+              <option value="Oncology">Oncology</option>
+              <option value="Radiology">Radiology</option>
+              <option value="Internal Medicine">Internal Medicine</option>
+              <option value="Neurology">Neurology</option>
+            </select>
+          </div>
+        </div>
+
+        <button
+          onClick={() => exportDepartmentExcel(deptFilter === 'ALL' ? 'All' : deptFilter)}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg border border-slate-300 transition-colors"
+          title="Export department records for audit review"
+        >
+          <Download className="w-3.5 h-3.5 text-slate-500" />
+          <span>Export Department Excel ({deptFilter})</span>
+        </button>
+      </div>
+
       {/* Main Validation Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
@@ -117,6 +177,7 @@ export const ValidationWorkbench: React.FC = () => {
           ) : (
             validationQueue.map((sub) => {
               const flags = sub.validationFlags;
+              const isAttention = sub.status === 'Exception' || sub.status === 'Attention Required';
               return (
                 <div key={sub.id} className="p-4 space-y-3 bg-white hover:bg-slate-50/60 transition-colors">
                   <div className="flex items-center justify-between">
@@ -130,9 +191,9 @@ export const ValidationWorkbench: React.FC = () => {
                       <span className="font-extrabold text-[#003769] text-xs">{sub.id}</span>
                     </div>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      sub.status === 'Exception' ? 'badge-exception' : 'badge-approved'
+                      isAttention ? 'badge-attention-required' : 'badge-approved'
                     }`}>
-                      {sub.status}
+                      {isAttention ? 'Attention Required' : sub.status}
                     </span>
                   </div>
 
@@ -142,16 +203,16 @@ export const ValidationWorkbench: React.FC = () => {
                       <span className="font-bold text-slate-800">{sub.department}</span>
                     </div>
                     <div>
+                      <span className="text-slate-400 font-semibold block text-[11px]">Payroll Cycle</span>
+                      <span className="font-mono font-semibold text-slate-700">{sub.payrollCycle || currentPayrollCycle}</span>
+                    </div>
+                    <div>
                       <span className="text-slate-400 font-semibold block text-[11px]">Total Amount</span>
                       <span className="font-black text-slate-900">${sub.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                     </div>
                     <div>
                       <span className="text-slate-400 font-semibold block text-[11px]">SLA Aging</span>
                       <span className="font-bold text-amber-700">{sub.agingDays} days</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-semibold block text-[11px]">Initiator</span>
-                      <span className="font-semibold text-slate-700">{sub.initiatorName}</span>
                     </div>
                   </div>
 
@@ -177,7 +238,7 @@ export const ValidationWorkbench: React.FC = () => {
 
         {/* Desktop View: Full Data Table (>= md) */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[850px]">
+          <table className="w-full text-left text-xs border-collapse min-w-[900px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider whitespace-nowrap">
                 <th className="p-3.5 text-center w-10">
@@ -189,6 +250,7 @@ export const ValidationWorkbench: React.FC = () => {
                   />
                 </th>
                 <th className="p-3.5">Submission ID</th>
+                <th className="p-3.5">Payroll Cycle</th>
                 <th className="p-3.5">Department</th>
                 <th className="p-3.5 text-right">Amount</th>
                 <th className="p-3.5 text-center">Eligibility</th>
@@ -203,13 +265,14 @@ export const ValidationWorkbench: React.FC = () => {
             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
               {validationQueue.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="p-8 text-center text-slate-400">
+                  <td colSpan={12} className="p-8 text-center text-slate-400">
                     No submissions currently awaiting validation. All items validated!
                   </td>
                 </tr>
               ) : (
                 validationQueue.map((sub) => {
                   const flags = sub.validationFlags;
+                  const isAttention = sub.status === 'Exception' || sub.status === 'Attention Required';
                   return (
                     <tr key={sub.id} className="hover:bg-slate-50/80 transition-colors whitespace-nowrap">
                       <td className="p-3.5 text-center">
@@ -221,6 +284,7 @@ export const ValidationWorkbench: React.FC = () => {
                         />
                       </td>
                       <td className="p-3.5 font-bold text-montefiore-700">{sub.id}</td>
+                      <td className="p-3.5 font-mono text-slate-600 font-semibold">{sub.payrollCycle || currentPayrollCycle}</td>
                       <td className="p-3.5">{sub.department}</td>
                       <td className="p-3.5 text-right font-extrabold text-slate-900">
                         ${sub.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
@@ -287,9 +351,9 @@ export const ValidationWorkbench: React.FC = () => {
 
                       <td className="p-3.5">
                         <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                          sub.status === 'Exception' ? 'badge-exception' : 'badge-approved'
+                          sub.status === 'Attention Required' || sub.status === 'Exception' ? 'badge-attention-required' : 'badge-approved'
                         }`}>
-                          {sub.status}
+                          {sub.status === 'Exception' ? 'Attention Required' : sub.status}
                         </span>
                       </td>
 
@@ -310,7 +374,7 @@ export const ValidationWorkbench: React.FC = () => {
         </div>
       </div>
 
-      {/* Exception Resolution Detail Drawer */}
+      {/* Resolution Detail Drawer */}
       {selectedSub && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -359,10 +423,10 @@ export const ValidationWorkbench: React.FC = () => {
                   </div>
 
                   {line.exceptionMessage && (
-                    <div className="mt-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-950 text-xs font-semibold flex items-start gap-2">
-                      <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
+                    <div className="mt-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs font-semibold flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        <span className="font-bold block">System Flagged Exception:</span>
+                        <span className="font-bold block">Attention Required - Flag Details:</span>
                         <p className="mt-0.5">{line.exceptionMessage}</p>
                       </div>
                     </div>

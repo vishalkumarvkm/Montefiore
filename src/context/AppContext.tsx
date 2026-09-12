@@ -46,6 +46,11 @@ interface AppContextType {
   activeTab: TabType;
   setActiveTab: (tab: TabType) => void;
 
+  // Payroll Cycles
+  currentPayrollCycle: string;
+  setCurrentPayrollCycle: (cycle: string) => void;
+  availablePayrollCycles: string[];
+
   // Data Collections
   employees: Employee[];
   costCenters: CostCenter[];
@@ -55,6 +60,16 @@ interface AppContextType {
   reconciliationRecords: ReconciliationRecord[];
   agentActivities: AgentActivity[];
 
+  // Modals & Navigation Drawers
+  isCostCenterModalOpen: boolean;
+  setIsCostCenterModalOpen: (open: boolean) => void;
+  isEmployeeSearchModalOpen: boolean;
+  setIsEmployeeSearchModalOpen: (open: boolean) => void;
+  isAgentDrawerOpen: boolean;
+  setIsAgentDrawerOpen: (open: boolean) => void;
+  isMobileMenuOpen: boolean;
+  setIsMobileMenuOpen: (open: boolean) => void;
+
   // Toasts / Alerts
   toasts: Toast[];
   addToast: (type: Toast['type'], title: string, message: string) => void;
@@ -63,6 +78,7 @@ interface AppContextType {
   // Core Actions
   createSubmission: (submission: Omit<SessionSubmission, 'id' | 'submissionDate' | 'agingDays' | 'validationFlags'>) => void;
   approveSubmission: (submissionId: string, comments: string) => void;
+  massApproveSubmissions: (submissionIds: string[], comments: string) => void;
   rejectSubmission: (submissionId: string, reason: string) => void;
   resolveLineItemException: (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => void;
   bulkValidateSubmissions: (submissionIds: string[]) => void;
@@ -71,6 +87,10 @@ interface AppContextType {
   fixSandboxErrors: () => void;
   promoteToProduction: () => void;
   resolveReconciliation: (recId: string, resolutionNotes: string) => void;
+
+  // Excel & Reporting Utilities
+  exportDepartmentExcel: (department: string) => void;
+  exportPFGCostCenterReport: (payrollCycle?: string) => void;
 
   // Admin Actions
   addSessionType: (st: Omit<SessionType, 'id'>) => void;
@@ -82,10 +102,6 @@ interface AppContextType {
   // Utilities
   resetDemoData: () => void;
   runAutoAgentSuite: () => void;
-  isAgentDrawerOpen: boolean;
-  setIsAgentDrawerOpen: (open: boolean) => void;
-  isMobileMenuOpen: boolean;
-  setIsMobileMenuOpen: (open: boolean) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -93,6 +109,11 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentRole, setCurrentRole] = useState<Role>('initiator');
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const [currentPayrollCycle, setCurrentPayrollCycle] = useState<string>('2026-BW17');
+  const availablePayrollCycles = ['2026-BW17', '2026-BW16', '2026-BW15'];
+
+  const [isCostCenterModalOpen, setIsCostCenterModalOpen] = useState<boolean>(false);
+  const [isEmployeeSearchModalOpen, setIsEmployeeSearchModalOpen] = useState<boolean>(false);
 
   const [employees, setEmployees] = useState<Employee[]>(initialEmployees);
   const [costCenters, setCostCenters] = useState<CostCenter[]>(initialCostCenters);
@@ -208,9 +229,177 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { items: evaluatedLines, flags, hasExceptions };
   };
 
+  // Helper for CSV/Excel export
+  const downloadCSV = (filename: string, headers: string[], rows: (string | number)[][]) => {
+    const csvContent = [
+      headers.map(h => `"${String(h).replace(/"/g, '""')}"`).join(','),
+      ...rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
+    ].join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Export Excel/CSV by Department
+  const exportDepartmentExcel = (department: string) => {
+    const targetSubs = !department || department === 'All'
+      ? submissions
+      : submissions.filter(s => s.department.toLowerCase() === department.toLowerCase());
+
+    if (targetSubs.length === 0) {
+      addToast('warning', 'No Records Found', `No submissions found for department: ${department}`);
+      return;
+    }
+
+    const headers = [
+      'Submission ID',
+      'Payroll Cycle',
+      'Department',
+      'Submission Date',
+      'Status',
+      'Total Amount ($)',
+      'Approval Level',
+      'Approver Assigned',
+      'Line Item ID',
+      'Employee EZID',
+      'Employee Name',
+      'Org Unit',
+      'Session Type',
+      'Date of Service',
+      'Units',
+      'Unit Rate ($)',
+      'Line Amount ($)',
+      'Cost Centers (Split)',
+      'Line Status',
+      'Attention Reason'
+    ];
+
+    const rows: (string | number)[][] = [];
+    targetSubs.forEach(sub => {
+      sub.lineItems.forEach(line => {
+        const ccStr = line.costCenterAllocations.map(c => `${c.costCenterCode} (${c.percentage}%)`).join('; ');
+        rows.push([
+          sub.id,
+          sub.payrollCycle || currentPayrollCycle,
+          sub.department,
+          sub.submissionDate,
+          sub.status === 'Exception' ? 'Attention Required' : sub.status,
+          sub.totalAmount.toFixed(2),
+          sub.requiredApprovalLevel,
+          sub.approverAssigned || 'Unassigned',
+          line.id,
+          line.employeeEzid,
+          line.employeeName,
+          line.orgUnit,
+          line.sessionTypeName,
+          line.dateOfService,
+          line.units,
+          line.unitRate.toFixed(2),
+          line.lineAmount.toFixed(2),
+          ccStr,
+          line.lineStatus,
+          line.exceptionMessage || 'N/A'
+        ]);
+      });
+    });
+
+    const safeDept = (department || 'All').replace(/[^a-zA-Z0-9]/g, '_');
+    const filename = `Montefiore_SessionPay_${safeDept}_${new Date().toISOString().substring(0, 10)}.csv`;
+    downloadCSV(filename, headers, rows);
+    addToast('success', 'Excel Export Ready', `Downloaded ${rows.length} session pay records for ${department}.`);
+  };
+
+  // Export Cost Center Reporting for PFG & Finance
+  const exportPFGCostCenterReport = (payrollCycle?: string) => {
+    const cycle = payrollCycle || currentPayrollCycle;
+    const targetSubs = submissions.filter(s => s.payrollCycle === cycle || !payrollCycle);
+
+    const map = new Map<string, {
+      code: string;
+      desc: string;
+      company: string;
+      units: number;
+      amount: number;
+      employees: Set<string>;
+      linesCount: number;
+      isPFG: boolean;
+      depts: Set<string>;
+    }>();
+
+    targetSubs.forEach(sub => {
+      sub.lineItems.forEach(line => {
+        line.costCenterAllocations.forEach(alloc => {
+          const ccDef = costCenters.find(c => c.code === alloc.costCenterCode);
+          const isPFG = alloc.costCenterCode.includes('PFG') || (ccDef?.company.includes('PFG') ?? false);
+          
+          if (!map.has(alloc.costCenterCode)) {
+            map.set(alloc.costCenterCode, {
+              code: alloc.costCenterCode,
+              desc: ccDef?.description || 'Cost Center',
+              company: ccDef?.company || 'Montefiore Health System',
+              units: 0,
+              amount: 0,
+              employees: new Set<string>(),
+              linesCount: 0,
+              isPFG,
+              depts: new Set<string>()
+            });
+          }
+
+          const entry = map.get(alloc.costCenterCode)!;
+          entry.units += line.units * (alloc.percentage / 100);
+          entry.amount += alloc.amount;
+          entry.employees.add(line.employeeEzid);
+          entry.linesCount += 1;
+          entry.depts.add(sub.department);
+        });
+      });
+    });
+
+    const headers = [
+      'Cost Center Code',
+      'Cost Center Description',
+      'Operating Entity / Company',
+      'Associated Departments',
+      'Is PFG Group',
+      'Payroll Cycle',
+      'Allocated Units',
+      'Total Allocated Amount ($)',
+      'Physicians Count',
+      'Total Session Lines',
+      'Finance Review Status'
+    ];
+
+    const rows: (string | number)[][] = Array.from(map.values()).map(item => [
+      item.code,
+      item.desc,
+      item.company,
+      Array.from(item.depts).join(', '),
+      item.isPFG ? 'YES (PFG Faculty)' : 'No (Hospital Core)',
+      cycle,
+      item.units.toFixed(1),
+      item.amount.toFixed(2),
+      item.employees.size,
+      item.linesCount,
+      'Pending Finance Approval'
+    ]);
+
+    const filename = `Montefiore_PFG_Finance_CostCenter_Report_${cycle}_${new Date().toISOString().substring(0, 10)}.csv`;
+    downloadCSV(filename, headers, rows);
+    addToast('success', 'PFG Finance Report Exported', `Generated Cost Center breakdown for ${rows.length} cost centers.`);
+  };
+
   // Create New Submission
   const createSubmission = (data: Omit<SessionSubmission, 'id' | 'submissionDate' | 'agingDays' | 'validationFlags'>) => {
-    const newId = `SUB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const cycle = data.payrollCycle || currentPayrollCycle;
+    const newId = `SUB-${cycle}-${Math.floor(1000 + Math.random() * 9000)}`;
     const requiredApprovalLevel = data.totalAmount > 2000 ? 'VP/SVP' : 'Manager/Director';
     
     const { items, flags, hasExceptions } = validateLineItemsAndFlags(data.lineItems, data.totalAmount);
@@ -218,11 +407,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const initialStatus = data.status === 'Draft' 
       ? 'Draft' 
       : hasExceptions 
-        ? 'Exception' 
+        ? 'Attention Required' 
         : 'Pending Approval';
 
     const newSub: SessionSubmission = {
       id: newId,
+      payrollCycle: cycle,
       initiatorName: data.initiatorName || 'Dr. Sarah Jenkins',
       department: data.department,
       submissionDate: new Date().toISOString().substring(0, 10),
@@ -242,12 +432,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'Initiator',
       initialStatus === 'Draft' ? 'SUBMISSION_DRAFTED' : 'SUBMISSION_CREATED',
       newId,
-      `Submitted Session Pay request totaling $${data.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} for ${data.department}. Assigned approval level: ${requiredApprovalLevel}.`
+      `Submitted Session Pay request [Cycle: ${cycle}] totaling $${data.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} for ${data.department}. Assigned approval level: ${requiredApprovalLevel}.`
     );
 
     logAgentActivity(
       'Intake & Ingestion Agent',
-      `Parsed submission ${newId}. Verified template structure & auto-assigned ${requiredApprovalLevel} routing rule.`,
+      `Parsed submission ${newId} (Cycle: ${cycle}). Verified template structure & auto-assigned ${requiredApprovalLevel} routing rule.`,
       hasExceptions ? 'warning' : 'success',
       newId
     );
@@ -255,17 +445,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (hasExceptions) {
       logAgentActivity(
         'Validation Agent',
-        `Auto-flagged exceptions on submission ${newId}: ${items.filter(i => i.lineStatus !== 'valid').map(i => i.lineStatus).join(', ')}`,
+        `Auto-flagged items requiring attention on submission ${newId}: ${items.filter(i => i.lineStatus !== 'valid').map(i => i.lineStatus).join(', ')}`,
         'warning',
         newId
       );
-      addToast('warning', 'Submission Flagged with Exceptions', `${newId} was created with validation flags requiring review.`);
+      addToast('warning', 'Attention Required', `${newId} was flagged with items requiring review.`);
     } else {
       addToast('success', 'Submission Created', `${newId} successfully routed to ${requiredApprovalLevel} for approval.`);
     }
   };
 
-  // Approve Submission
+  // Approve Single Submission
   const approveSubmission = (submissionId: string, comments: string) => {
     setSubmissions((prev) => prev.map((sub) => {
       if (sub.id === submissionId) {
@@ -283,6 +473,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     logAudit('O\'Brian / Dr. Harrison', roleName, 'SUBMISSION_APPROVED', submissionId, `Approved submission. Note: "${comments || 'No comments'}"`);
     logAgentActivity('Validation Agent', `Submission ${submissionId} approved by ${roleName}. Moved to Validation Workbench.`, 'success', submissionId);
     addToast('success', 'Submission Approved', `${submissionId} has been approved and moved to the Compensation Reviewer queue.`);
+  };
+
+  // Mass Approve Multiple Submissions
+  const massApproveSubmissions = (submissionIds: string[], comments: string) => {
+    const idSet = new Set(submissionIds);
+    setSubmissions((prev) => prev.map((sub) => {
+      if (idSet.has(sub.id)) {
+        return {
+          ...sub,
+          status: 'Approved',
+          approvalDate: new Date().toISOString().substring(0, 10),
+          approvalComments: comments || 'Mass approved by authorized authority.'
+        };
+      }
+      return sub;
+    }));
+
+    const roleName = currentRole === 'approver_vp' ? 'Approver (VP/SVP)' : 'Approver (Manager)';
+    submissionIds.forEach(id => {
+      logAudit('O\'Brian / Dr. Harrison', roleName, 'SUBMISSION_MASS_APPROVED', id, `Mass approved as part of batch (${submissionIds.length} submissions). Note: "${comments || 'Batch sign-off'}"`);
+    });
+    logAgentActivity('Validation Agent', `Mass approved ${submissionIds.length} submissions. Routed to Validation Workbench.`, 'success');
+    addToast('success', 'Mass Approval Completed', `Successfully approved ${submissionIds.length} submissions in batch.`);
   };
 
   // Reject Submission
@@ -304,14 +517,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast('error', 'Submission Rejected', `${submissionId} rejected and returned to Initiator.`);
   };
 
-  // Resolve Line Item Exception in Reviewer Workbench
+  // Resolve Line Item in Reviewer Workbench
   const resolveLineItemException = (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => {
     setSubmissions((prev) => prev.map((sub) => {
       if (sub.id === submissionId) {
         const updatedLines = sub.lineItems.map((line) => {
           if (line.id === lineItemId) {
             const merged = { ...line, ...updatedLine };
-            // Recalculate line amount if units or unitRate updated
             if (updatedLine.units !== undefined || updatedLine.unitRate !== undefined) {
               merged.lineAmount = merged.units * merged.unitRate;
             }
@@ -329,7 +541,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...sub,
           lineItems: updatedLines,
           totalAmount: newTotal,
-          status: remainingExceptions ? 'Exception' : 'Validated',
+          status: remainingExceptions ? 'Attention Required' : 'Validated',
           validationFlags: {
             ...sub.validationFlags,
             eligibility: true,
@@ -343,8 +555,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
 
     logAudit('Compensation Reviewer', 'Reviewer', 'EXCEPTION_RESOLVED', submissionId, `Corrected line item ${lineItemId} in submission ${submissionId}.`);
-    logAgentActivity('Exception & Resolution Agent', `Resolved line item exception on ${submissionId}. Line item updated & marked valid.`, 'success', submissionId);
-    addToast('success', 'Exception Resolved', `Updated line item in ${submissionId}.`);
+    logAgentActivity('Exception & Resolution Agent', `Resolved line item on ${submissionId}. Line item updated & marked valid.`, 'success', submissionId);
+    addToast('success', 'Item Resolved', `Updated line item in ${submissionId}.`);
   };
 
   // Bulk Validate Submissions
@@ -569,6 +781,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCurrentRole,
       activeTab,
       setActiveTab,
+      currentPayrollCycle,
+      setCurrentPayrollCycle,
+      availablePayrollCycles,
       employees,
       costCenters,
       sessionTypes,
@@ -576,11 +791,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       auditLogs,
       reconciliationRecords,
       agentActivities,
+      isCostCenterModalOpen,
+      setIsCostCenterModalOpen,
+      isEmployeeSearchModalOpen,
+      setIsEmployeeSearchModalOpen,
       toasts,
       addToast,
       removeToast,
       createSubmission,
       approveSubmission,
+      massApproveSubmissions,
       rejectSubmission,
       resolveLineItemException,
       bulkValidateSubmissions,
@@ -589,6 +809,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       fixSandboxErrors,
       promoteToProduction,
       resolveReconciliation,
+      exportDepartmentExcel,
+      exportPFGCostCenterReport,
       addSessionType,
       updateSessionType,
       addCostCenter,

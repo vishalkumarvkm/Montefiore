@@ -19,7 +19,9 @@ export const Sidebar: React.FC = () => {
     setActiveTab, 
     submissions, 
     isMobileMenuOpen, 
-    setIsMobileMenuOpen 
+    setIsMobileMenuOpen,
+    setIsEmployeeSearchModalOpen,
+    setIsCostCenterModalOpen
   } = useApp();
 
   const allNavItems: { id: TabType; label: string; icon: React.FC<{ className?: string }>; roles: string[]; badge?: number }[] = [
@@ -47,7 +49,7 @@ export const Sidebar: React.FC = () => {
       label: 'Validation Workbench',
       icon: Sparkles,
       roles: ['reviewer', 'admin'],
-      badge: submissions.filter(s => s.status === 'Approved' || s.status === 'Exception').length
+      badge: submissions.filter(s => s.status === 'Approved' || s.status === 'Exception' || s.status === 'Attention Required').length
     },
     {
       id: 'eib',
@@ -106,10 +108,10 @@ export const Sidebar: React.FC = () => {
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
                   isActive
-                    ? 'bg-montefiore-50 text-montefiore-700 font-bold border border-montefiore-200 shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'bg-montefiore-50 text-montefiore-600 font-bold shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
                 <div className="flex items-center gap-2.5">
@@ -127,6 +129,35 @@ export const Sidebar: React.FC = () => {
             );
           })}
         </nav>
+      </div>
+
+      {/* Quick Tools & Reports Section */}
+      <div className="pt-4 border-t border-slate-200">
+        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 mb-2">
+          Tools & Reports
+        </p>
+        <div className="space-y-1">
+          <button
+            onClick={() => {
+              setIsEmployeeSearchModalOpen(true);
+              setIsMobileMenuOpen(false);
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-teal-50 hover:text-teal-900 transition-colors"
+          >
+            <Sparkles className="w-4 h-4 text-teal-600" />
+            <span>Employee Lookup</span>
+          </button>
+          <button
+            onClick={() => {
+              setIsCostCenterModalOpen(true);
+              setIsMobileMenuOpen(false);
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-blue-50 hover:text-brand-navy transition-colors"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-brand-navy" />
+            <span>PFG Cost Center Report</span>
+          </button>
+        </div>
       </div>
     </div>
   );

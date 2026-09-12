@@ -17,7 +17,8 @@ import {
   Layers,
   TrendingUp,
   PieChart as PieIcon,
-  BarChart3
+  BarChart3,
+  Download
 } from 'lucide-react';
 import { 
   BarChart, 
@@ -32,10 +33,18 @@ import {
 } from 'recharts';
 
 export const InitiatorDashboard: React.FC = () => {
-  const { submissions, currentRole } = useApp();
+  const { 
+    submissions, 
+    currentRole, 
+    exportDepartmentExcel, 
+    availablePayrollCycles, 
+    currentPayrollCycle 
+  } = useApp();
+
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [deptFilter, setDeptFilter] = useState('ALL');
+  const [cycleFilter, setCycleFilter] = useState('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedSub, setSelectedSub] = useState<SessionSubmission | null>(null);
 
@@ -48,8 +57,9 @@ export const InitiatorDashboard: React.FC = () => {
 
     const matchesStatus = statusFilter === 'ALL' || sub.status === statusFilter;
     const matchesDept = deptFilter === 'ALL' || sub.department === deptFilter;
+    const matchesCycle = cycleFilter === 'ALL' || (sub.payrollCycle || currentPayrollCycle) === cycleFilter;
 
-    return matchesSearch && matchesStatus && matchesDept;
+    return matchesSearch && matchesStatus && matchesDept && matchesCycle;
   });
 
   const totalCount = submissions.length;
@@ -63,9 +73,9 @@ export const InitiatorDashboard: React.FC = () => {
   const approvedCount = approvedSubmissions.length;
   const approvedAmount = approvedSubmissions.reduce((acc, s) => acc + s.totalAmount, 0);
 
-  const exceptionSubmissions = submissions.filter(s => s.status === 'Exception');
-  const exceptionCount = exceptionSubmissions.length;
-  const exceptionAmount = exceptionSubmissions.reduce((acc, s) => acc + s.totalAmount, 0);
+  const attentionSubmissions = submissions.filter(s => s.status === 'Exception' || s.status === 'Attention Required');
+  const attentionCount = attentionSubmissions.length;
+  const attentionAmount = attentionSubmissions.reduce((acc, s) => acc + s.totalAmount, 0);
 
   // Department Spend Analytics Data
   const deptSpendMap: Record<string, number> = {};
@@ -81,25 +91,27 @@ export const InitiatorDashboard: React.FC = () => {
   // Status Distribution Data
   const statusCounts: Record<string, number> = {};
   submissions.forEach((sub) => {
-    statusCounts[sub.status] = (statusCounts[sub.status] || 0) + 1;
+    const st = (sub.status === 'Exception') ? 'Attention Required' : sub.status;
+    statusCounts[st] = (statusCounts[st] || 0) + 1;
   });
 
   const statusPieData = [
     { name: 'Pending Approval', value: statusCounts['Pending Approval'] || 0, color: '#f59e0b' },
     { name: 'Approved / Validated', value: (statusCounts['Approved'] || 0) + (statusCounts['Validated'] || 0), color: '#009480' },
-    { name: 'Exception Flagged', value: statusCounts['Exception'] || 0, color: '#e11d48' },
+    { name: 'Attention Required', value: (statusCounts['Attention Required'] || 0), color: '#d97706' },
     { name: 'Workday Production', value: (statusCounts['Posted to Production'] || 0) + (statusCounts['Reconciled'] || 0), color: '#003769' },
   ].filter(d => d.value > 0);
 
   const getStatusBadge = (status: SessionSubmission['status']) => {
-    const styles: Record<SessionSubmission['status'], string> = {
+    const styles: Record<string, string> = {
       Draft: 'badge-draft',
       Submitted: 'badge-pending',
       'Pending Approval': 'badge-pending',
       Approved: 'badge-approved',
       Rejected: 'badge-exception',
       Validated: 'badge-validated',
-      Exception: 'badge-exception',
+      Exception: 'badge-attention-required',
+      'Attention Required': 'badge-attention-required',
       'In EIB Batch': 'badge-eib',
       'Uploaded to Sandbox': 'badge-approved',
       'Sandbox Error': 'badge-sandbox-error',
@@ -107,10 +119,12 @@ export const InitiatorDashboard: React.FC = () => {
       Reconciled: 'badge-reconciled',
     };
 
+    const label = (status === 'Exception') ? 'Attention Required' : status;
+
     return (
-      <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full ${styles[status]}`}>
+      <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full ${styles[status] || 'badge-pending'}`}>
         <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-        {status}
+        {label}
       </span>
     );
   };
@@ -182,13 +196,13 @@ export const InitiatorDashboard: React.FC = () => {
 
         {/* Card 4 */}
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between text-rose-600 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Flagged Exceptions</span>
-            <AlertTriangle className="w-4 h-4" />
+          <div className="flex items-center justify-between text-amber-600 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Attention Required</span>
+            <AlertTriangle className="w-4 h-4 text-amber-500" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{exceptionCount} <span className="text-xs font-semibold text-slate-500">records</span></p>
-          <span className="text-xs font-extrabold text-rose-700 mt-1 block">
-            ${exceptionAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} under review
+          <p className="text-2xl font-black text-slate-900">{attentionCount} <span className="text-xs font-semibold text-slate-500">records</span></p>
+          <span className="text-xs font-extrabold text-amber-700 mt-1 block">
+            ${attentionAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} action needed
           </span>
         </div>
 
@@ -206,18 +220,21 @@ export const InitiatorDashboard: React.FC = () => {
                 Departmental Session Pay Distribution ($)
               </h3>
             </div>
-            <span className="text-[11px] font-bold text-slate-400">Current Biweekly Cycle</span>
+            <span className="text-xs text-slate-400 font-semibold">Active Cycle Overview</span>
           </div>
 
-          <div className="h-52 w-full">
+          <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={deptChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
-                <XAxis dataKey="name" tick={{ fontSize: 10, fontWeight: 700 }} angle={-15} textAnchor="end" />
-                <YAxis tick={{ fontSize: 10 }} />
-                <Tooltip formatter={(val: number) => `$${val.toLocaleString()}`} />
-                <Bar dataKey="amount" fill="#003769" radius={[6, 6, 0, 0]}>
-                  {deptChartData.map((entry, idx) => (
-                    <Cell key={`cell-${idx}`} fill={idx % 2 === 0 ? '#003769' : '#009480'} />
+              <BarChart data={deptChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} interval={0} angle={-15} textAnchor="end" height={45} />
+                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(val) => `$${val / 1000}k`} />
+                <Tooltip 
+                  formatter={(value: number) => [`$${value.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, 'Total Volume']}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                />
+                <Bar dataKey="amount" fill="#003769" radius={[4, 4, 0, 0]}>
+                  {deptChartData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={index % 2 === 0 ? '#003769' : '#009480'} />
                   ))}
                 </Bar>
               </BarChart>
@@ -225,44 +242,46 @@ export const InitiatorDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Status Distribution Pie Chart (Right 1 col) */}
+        {/* Status Breakdown Donut Chart (Right 1 col) */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <PieIcon className="w-4 h-4 text-[#009480]" />
               <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                Queue Status Breakdown
+                Lifecycle Status Mix
               </h3>
             </div>
           </div>
 
-          <div className="h-52 w-full flex items-center justify-center relative">
+          <div className="h-48 w-full flex items-center justify-center">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={statusPieData}
                   cx="50%"
                   cy="50%"
-                  innerRadius={45}
-                  outerRadius={70}
-                  paddingAngle={4}
+                  innerRadius={50}
+                  outerRadius={75}
+                  paddingAngle={3}
                   dataKey="value"
                 >
                   {statusPieData.map((entry, index) => (
-                    <Cell key={`pie-cell-${index}`} fill={entry.color} />
+                    <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip 
+                  formatter={(value: number, name: string) => [`${value} submissions`, name]}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                />
               </PieChart>
             </ResponsiveContainer>
           </div>
 
-          {/* Legend */}
-          <div className="grid grid-cols-2 gap-2 text-[11px] font-semibold pt-1 border-t border-slate-100">
-            {statusPieData.map((item) => (
-              <div key={item.name} className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
-                <span className="text-slate-600 truncate">{item.name} ({item.value})</span>
+          <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-100">
+            {statusPieData.map((s) => (
+              <div key={s.name} className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.color }}></span>
+                <span className="text-slate-600 font-semibold truncate text-[11px]">{s.name}: {s.value}</span>
               </div>
             ))}
           </div>
@@ -279,24 +298,40 @@ export const InitiatorDashboard: React.FC = () => {
             placeholder="Search submissions by ID, Initiator Name, or Department..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-4 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#003769]"
+            className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-4 py-2 text-xs font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#003769]"
           />
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
+          {/* Payroll Cycle Filter */}
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-xs font-bold text-slate-600">Cycle:</span>
+            <select
+              value={cycleFilter}
+              onChange={(e) => setCycleFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-hidden"
+            >
+              <option value="ALL">All Cycles</option>
+              {availablePayrollCycles.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
           <div className="flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
             <span className="text-xs font-bold text-slate-600">Status:</span>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-hidden"
             >
               <option value="ALL">All Statuses</option>
               <option value="Draft">Draft</option>
               <option value="Pending Approval">Pending Approval</option>
               <option value="Approved">Approved</option>
-              <option value="Exception">Exception</option>
+              <option value="Attention Required">Attention Required</option>
               <option value="Validated">Validated</option>
               <option value="Posted to Production">Posted to Production</option>
               <option value="Reconciled">Reconciled</option>
@@ -309,7 +344,7 @@ export const InitiatorDashboard: React.FC = () => {
             <select
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-hidden"
             >
               <option value="ALL">All Departments</option>
               <option value="Cardiology">Cardiology</option>
@@ -327,10 +362,18 @@ export const InitiatorDashboard: React.FC = () => {
 
       {/* Submissions Directory Table Container */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
             Active Submissions Directory ({filteredSubmissions.length} Records)
           </h3>
+          <button
+            onClick={() => exportDepartmentExcel(deptFilter === 'ALL' ? 'All' : deptFilter)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs shadow-emerald-600/20"
+            title="Download department records formatted for Excel"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Department Excel ({deptFilter})</span>
+          </button>
         </div>
 
         {/* Mobile View: Cards Layout (< md) */}
@@ -389,10 +432,11 @@ export const InitiatorDashboard: React.FC = () => {
 
         {/* Desktop View: Full Data Table (>= md) */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[850px]">
+          <table className="w-full text-left text-xs border-collapse min-w-[900px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider whitespace-nowrap">
                 <th className="p-3.5">Submission ID</th>
+                <th className="p-3.5">Payroll Cycle</th>
                 <th className="p-3.5">Initiator</th>
                 <th className="p-3.5">Department</th>
                 <th className="p-3.5">Date</th>
@@ -405,7 +449,7 @@ export const InitiatorDashboard: React.FC = () => {
             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
               {filteredSubmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-400">
+                  <td colSpan={9} className="p-8 text-center text-slate-400">
                     No submissions found matching criteria.
                   </td>
                 </tr>
@@ -413,6 +457,7 @@ export const InitiatorDashboard: React.FC = () => {
                 filteredSubmissions.map((sub) => (
                   <tr key={sub.id} className="hover:bg-slate-50/80 transition-colors whitespace-nowrap">
                     <td className="p-3.5 font-bold text-[#003769]">{sub.id}</td>
+                    <td className="p-3.5 font-mono text-slate-600 font-semibold">{sub.payrollCycle || currentPayrollCycle}</td>
                     <td className="p-3.5">{sub.initiatorName}</td>
                     <td className="p-3.5">{sub.department}</td>
                     <td className="p-3.5 font-mono text-slate-500">{sub.submissionDate}</td>

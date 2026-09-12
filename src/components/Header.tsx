@@ -9,7 +9,9 @@ import {
   ChevronDown, 
   Menu,
   X,
-  Check
+  Check,
+  Search,
+  FileSpreadsheet
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -20,7 +22,9 @@ export const Header: React.FC = () => {
     resetDemoData, 
     setIsAgentDrawerOpen,
     isMobileMenuOpen,
-    setIsMobileMenuOpen
+    setIsMobileMenuOpen,
+    setIsEmployeeSearchModalOpen,
+    setIsCostCenterModalOpen
   } = useApp();
 
   const [isRoleDropdownOpen, setIsRoleDropdownOpen] = useState(false);
@@ -52,7 +56,7 @@ export const Header: React.FC = () => {
     admin: 'Admin'
   };
 
-  const pendingExceptionsCount = submissions.filter(s => s.status === 'Exception').length;
+  const pendingAttentionCount = submissions.filter(s => s.status === 'Exception' || s.status === 'Attention Required').length;
 
   return (
     <header className="bg-white border-b border-slate-200 shrink-0 z-40 shadow-2xs w-full">
@@ -80,9 +84,29 @@ export const Header: React.FC = () => {
             </div>
           </div>
 
-          {/* Controls: Custom Role Switcher, Notifications, Reset */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          {/* Controls: Search Lookup, Reports, Role Switcher, Notifications, Reset */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             
+            {/* Employee Session Pay Lookup Button */}
+            <button
+              onClick={() => setIsEmployeeSearchModalOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 bg-slate-100 hover:bg-teal-50 hover:border-teal-300 text-slate-700 hover:text-teal-900 rounded-xl border border-slate-300 text-xs font-semibold transition-all shadow-2xs"
+              title="Search Session Pay by Employee as of Date"
+            >
+              <Search className="w-3.5 h-3.5 text-slate-500" />
+              <span className="hidden md:inline">Employee Lookup</span>
+            </button>
+
+            {/* PFG Cost Center Report Button */}
+            <button
+              onClick={() => setIsCostCenterModalOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 bg-slate-100 hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-brand-navy rounded-xl border border-slate-300 text-xs font-semibold transition-all shadow-2xs"
+              title="PFG Cost Center Distribution Report for Finance"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500" />
+              <span className="hidden lg:inline">PFG Finance Report</span>
+            </button>
+
             {/* Custom Responsive Role Dropdown */}
             <div className="relative" ref={dropdownRef}>
               <button
@@ -130,12 +154,12 @@ export const Header: React.FC = () => {
             <button
               onClick={() => setIsAgentDrawerOpen(true)}
               className="relative p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
-              title="Notifications"
+              title="Notifications & Agent Hub"
             >
               <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
-              {pendingExceptionsCount > 0 && (
-                <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 w-4 h-4 bg-rose-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center animate-pulse">
-                  {pendingExceptionsCount}
+              {pendingAttentionCount > 0 && (
+                <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 w-4 h-4 bg-amber-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center animate-pulse">
+                  {pendingAttentionCount}
                 </span>
               )}
             </button>
@@ -156,3 +180,4 @@ export const Header: React.FC = () => {
     </header>
   );
 };
+

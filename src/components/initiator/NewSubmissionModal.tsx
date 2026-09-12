@@ -24,7 +24,19 @@ interface Props {
 }
 
 export const NewSubmissionModal: React.FC<Props> = ({ isOpen, onClose }) => {
-  const { employees, costCenters, sessionTypes, createSubmission, submissions } = useApp();
+  const { 
+    employees, 
+    costCenters, 
+    sessionTypes, 
+    createSubmission, 
+    submissions,
+    currentPayrollCycle,
+    availablePayrollCycles
+  } = useApp();
+
+  const [initiatorName, setInitiatorName] = useState('Dr. Sarah Jenkins');
+  const [department, setDepartment] = useState('Cardiology');
+  const [payrollCycle, setPayrollCycle] = useState<string>(currentPayrollCycle || '2026-BW17');
 
   const employeeOptions: SelectOption[] = employees.map(e => ({
     value: e.ezid,
@@ -44,9 +56,6 @@ export const NewSubmissionModal: React.FC<Props> = ({ isOpen, onClose }) => {
     badge: !cc.active ? 'INACTIVE' : undefined,
     badgeColor: 'bg-amber-100 text-amber-800'
   }));
-
-  const [initiatorName, setInitiatorName] = useState('Dr. Sarah Jenkins');
-  const [department, setDepartment] = useState('Cardiology');
 
   // Initial line item state
   const [lineItems, setLineItems] = useState<SessionLineItem[]>([
@@ -220,6 +229,7 @@ export const NewSubmissionModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   const handleSubmit = (isDraft: boolean = false) => {
     createSubmission({
+      payrollCycle,
       initiatorName,
       department,
       status: isDraft ? 'Draft' : 'Pending Approval',
@@ -254,7 +264,7 @@ export const NewSubmissionModal: React.FC<Props> = ({ isOpen, onClose }) => {
         <div className="p-6 overflow-y-auto space-y-6 flex-1">
           
           {/* Header Metadata Form */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50/80 p-4 rounded-xl border border-slate-200">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-slate-50/80 p-4 rounded-xl border border-slate-200">
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">Initiator Name</label>
               <div className="relative">
@@ -287,13 +297,25 @@ export const NewSubmissionModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Submission Date</label>
-              <input
-                type="text"
-                disabled
-                value={new Date().toISOString().substring(0, 10)}
-                className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500 cursor-not-allowed"
-              />
+              <label className="block text-xs font-bold text-slate-600 mb-1">Payroll Cycle</label>
+              <select
+                value={payrollCycle}
+                onChange={(e) => setPayrollCycle(e.target.value)}
+                className="w-full bg-teal-50/50 border border-teal-300 rounded-lg px-3 py-1.5 text-xs font-bold text-teal-900 focus:ring-2 focus:ring-teal-500 focus:outline-none"
+              >
+                {availablePayrollCycles.map(c => (
+                  <option key={c} value={c}>
+                    {c} {c === currentPayrollCycle ? '(Active)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Tracking Format</label>
+              <div className="bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono font-bold text-montefiore-800">
+                SUB-{payrollCycle}-XXXX
+              </div>
             </div>
           </div>
 

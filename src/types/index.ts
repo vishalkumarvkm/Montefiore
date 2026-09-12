@@ -67,6 +67,7 @@ export type SubmissionStatus =
   | 'Rejected'
   | 'Validated'
   | 'Exception'
+  | 'Attention Required'
   | 'In EIB Batch'
   | 'Uploaded to Sandbox'
   | 'Sandbox Error'
@@ -83,6 +84,7 @@ export interface ValidationFlags {
 
 export interface SessionSubmission {
   id: string;
+  payrollCycle: string; // e.g. '2026-BW17'
   initiatorName: string;
   department: string;
   submissionDate: string;
@@ -101,6 +103,18 @@ export interface SessionSubmission {
   postedDate?: string;
   agingDays: number;
   validationFlags: ValidationFlags;
+}
+
+export interface PFGCostCenterSummary {
+  costCenterCode: string;
+  costCenterDescription: string;
+  company: string;
+  department: string;
+  totalUnits: number;
+  totalAmount: number;
+  employeeCount: number;
+  lineItemCount: number;
+  isPFG: boolean;
 }
 
 export interface AuditLogEntry {

@@ -40,6 +40,9 @@ export const initialCostCenters: CostCenter[] = [
   { code: 'CC-6090-RAD', description: 'Diagnostic Imaging Unit', company: 'Montefiore Medical Center', active: true },
   { code: 'CC-7012-INT', description: 'Hospitalist Services Fund', company: 'Montefiore Medical Center', active: true },
   { code: 'CC-8025-NEURO', description: 'Neurology Special Programs', company: 'Montefiore Medical Center', active: true },
+  { code: 'CC-PFG-CARD-110', description: 'PFG Cardiology Clinical Faculty', company: 'Montefiore Physician Faculty Group (PFG)', active: true },
+  { code: 'CC-PFG-SURG-220', description: 'PFG Surgical Practice Fund', company: 'Montefiore Physician Faculty Group (PFG)', active: true },
+  { code: 'CC-PFG-PED-330', description: 'PFG Pediatrics Specialist Group', company: 'Montefiore Physician Faculty Group (PFG)', active: true },
   { code: 'CC-4521-UNK', description: 'Legacy Allocation Pool (Inactive)', company: 'Montefiore Medical Center', active: false },
   { code: 'CC-9010-EXEC', description: 'Compensation Administrative Pool', company: 'Montefiore Health System', active: true },
 ];
@@ -57,7 +60,8 @@ export const initialSessionTypes: SessionType[] = [
 
 export const initialSubmissions: SessionSubmission[] = [
   {
-    id: 'SUB-2026-0801',
+    id: 'SUB-2026-BW17-0801',
+    payrollCycle: '2026-BW17',
     initiatorName: 'Dr. Sarah Jenkins',
     department: 'Cardiology',
     submissionDate: '2026-08-18',
@@ -79,7 +83,7 @@ export const initialSubmissions: SessionSubmission[] = [
         units: 5,
         unitRate: 175.00,
         lineAmount: 875.00,
-        costCenterAllocations: [{ costCenterCode: 'CC-1010-CARD', percentage: 100, amount: 875.00 }],
+        costCenterAllocations: [{ costCenterCode: 'CC-PFG-CARD-110', percentage: 100, amount: 875.00 }],
         lineStatus: 'valid'
       },
       {
@@ -95,14 +99,15 @@ export const initialSubmissions: SessionSubmission[] = [
         lineAmount: 960.00,
         costCenterAllocations: [
           { costCenterCode: 'CC-1010-CARD', percentage: 50, amount: 480.00 },
-          { costCenterCode: 'CC-9010-EXEC', percentage: 50, amount: 480.00 }
+          { costCenterCode: 'CC-PFG-CARD-110', percentage: 50, amount: 480.00 }
         ],
         lineStatus: 'valid'
       }
     ]
   },
   {
-    id: 'SUB-2026-0802',
+    id: 'SUB-2026-BW17-0802',
+    payrollCycle: '2026-BW17',
     initiatorName: 'Dr. Michael Chen',
     department: 'Surgery',
     submissionDate: '2026-08-19',
@@ -124,7 +129,7 @@ export const initialSubmissions: SessionSubmission[] = [
         units: 4,
         unitRate: 450.00,
         lineAmount: 1800.00,
-        costCenterAllocations: [{ costCenterCode: 'CC-2040-SURG', percentage: 100, amount: 1800.00 }],
+        costCenterAllocations: [{ costCenterCode: 'CC-PFG-SURG-220', percentage: 100, amount: 1800.00 }],
         lineStatus: 'valid'
       },
       {
@@ -144,11 +149,12 @@ export const initialSubmissions: SessionSubmission[] = [
     ]
   },
   {
-    id: 'SUB-2026-0803',
+    id: 'SUB-2026-BW17-0803',
+    payrollCycle: '2026-BW17',
     initiatorName: 'Dr. Amanda Rivera',
     department: 'Pediatrics',
     submissionDate: '2026-08-16',
-    status: 'Exception', // Pre-seeded exception: Terminated employee & duplicate service date
+    status: 'Attention Required', // Pre-seeded Attention Required: Terminated employee & duplicate service date
     totalAmount: 1900.00,
     requiredApprovalLevel: 'Manager/Director',
     agingDays: 5,
@@ -187,7 +193,8 @@ export const initialSubmissions: SessionSubmission[] = [
     ]
   },
   {
-    id: 'SUB-2026-0804',
+    id: 'SUB-2026-BW17-0804',
+    payrollCycle: '2026-BW17',
     initiatorName: 'Dr. Robert Taylor',
     department: 'Emergency Medicine',
     submissionDate: '2026-08-15',
@@ -217,7 +224,8 @@ export const initialSubmissions: SessionSubmission[] = [
     ]
   },
   {
-    id: 'SUB-2026-0805',
+    id: 'SUB-2026-BW17-0805',
+    payrollCycle: '2026-BW17',
     initiatorName: 'Dr. Emily Vance',
     department: 'Oncology',
     submissionDate: '2026-08-12',
@@ -249,7 +257,8 @@ export const initialSubmissions: SessionSubmission[] = [
     ]
   },
   {
-    id: 'SUB-2026-0806',
+    id: 'SUB-2026-BW16-0806',
+    payrollCycle: '2026-BW16',
     initiatorName: 'Dr. Maria Santos',
     department: 'Internal Medicine',
     submissionDate: '2026-08-10',
@@ -276,7 +285,8 @@ export const initialSubmissions: SessionSubmission[] = [
     ]
   },
   {
-    id: 'SUB-2026-0807',
+    id: 'SUB-2026-BW16-0807',
+    payrollCycle: '2026-BW16',
     initiatorName: 'Dr. James Wilson',
     department: 'Neurology',
     submissionDate: '2026-08-08',
@@ -304,7 +314,8 @@ export const initialSubmissions: SessionSubmission[] = [
     ]
   },
   {
-    id: 'SUB-2026-0808',
+    id: 'SUB-2026-BW15-0808',
+    payrollCycle: '2026-BW15',
     initiatorName: 'Dr. Sarah Jenkins',
     department: 'Cardiology',
     submissionDate: '2026-08-05',
@@ -340,7 +351,7 @@ export const initialAuditLogs: AuditLogEntry[] = [
     actor: 'Dr. Michael Chen',
     role: 'Initiator',
     action: 'SUBMISSION_CREATED',
-    submissionId: 'SUB-2026-0802',
+    submissionId: 'SUB-2026-BW17-0802',
     details: 'Submitted biweekly surgical overtime session pay totaling $3,800.00. Routed to VP/SVP approval (> $2,000 threshold).'
   },
   {
@@ -349,7 +360,7 @@ export const initialAuditLogs: AuditLogEntry[] = [
     actor: 'Dr. Sarah Jenkins',
     role: 'Initiator',
     action: 'SUBMISSION_CREATED',
-    submissionId: 'SUB-2026-0801',
+    submissionId: 'SUB-2026-BW17-0801',
     details: 'Submitted Cardiology session pay request totaling $1,875.00 across 2 line items.'
   },
   {
@@ -358,7 +369,7 @@ export const initialAuditLogs: AuditLogEntry[] = [
     actor: 'O\'Brian (Assistant Director)',
     role: 'Approver (Manager)',
     action: 'SUBMISSION_APPROVED',
-    submissionId: 'SUB-2026-0804',
+    submissionId: 'SUB-2026-BW17-0804',
     details: 'Approved ER trauma call premium submission ($1,500.00). Comment: "Verified ER call log and staffing emergency. Approved."'
   },
   {
@@ -366,9 +377,9 @@ export const initialAuditLogs: AuditLogEntry[] = [
     timestamp: '2026-08-16 09:20:11',
     actor: 'SPAA Validation Agent',
     role: 'AI System Agent',
-    action: 'EXCEPTION_FLAGGED',
-    submissionId: 'SUB-2026-0803',
-    details: 'Flagged 2 exceptions on submission SUB-2026-0803: Terminated employee EZ10599 and Duplicate service date for EZ10288.'
+    action: 'ATTENTION_FLAGGED',
+    submissionId: 'SUB-2026-BW17-0803',
+    details: 'Flagged 2 items requiring attention on submission SUB-2026-BW17-0803: Terminated employee EZ10599 and Duplicate service date for EZ10288.'
   },
   {
     id: 'AUD-9005',
@@ -376,8 +387,8 @@ export const initialAuditLogs: AuditLogEntry[] = [
     actor: 'Compensation Reviewer',
     role: 'Reviewer',
     action: 'SUBMISSION_VALIDATED',
-    submissionId: 'SUB-2026-0805',
-    details: 'Validated submission SUB-2026-0805 following successful eligibility, cost center, and rate checks.'
+    submissionId: 'SUB-2026-BW17-0805',
+    details: 'Validated submission SUB-2026-BW17-0805 following successful eligibility, cost center, and rate checks.'
   },
   {
     id: 'AUD-9006',
@@ -385,7 +396,7 @@ export const initialAuditLogs: AuditLogEntry[] = [
     actor: 'SPAA Workday Integration Agent',
     role: 'AI System Agent',
     action: 'PRODUCTION_POSTED',
-    submissionId: 'SUB-2026-0807',
+    submissionId: 'SUB-2026-BW16-0807',
     details: 'Successfully promoted EIB Master File to Workday Production for pay period ending 08/14/2026.'
   }
 ];
@@ -393,47 +404,47 @@ export const initialAuditLogs: AuditLogEntry[] = [
 export const initialReconciliationRecords: ReconciliationRecord[] = [
   {
     id: 'REC-501',
-    submissionId: 'SUB-2026-0808',
+    submissionId: 'SUB-2026-BW15-0808',
     employeeEzid: 'EZ10092',
     employeeName: 'Dr. Sarah Jenkins',
     sessionTypeName: 'Moonlighting - Departmental',
     postedAmount: 2500.00,
     actualPaidAmount: 2500.00,
-    payPeriod: '2026-PP16',
+    payPeriod: '2026-BW15',
     status: 'Matched'
   },
   {
     id: 'REC-502',
-    submissionId: 'SUB-2026-0807',
+    submissionId: 'SUB-2026-BW16-0807',
     employeeEzid: 'EZ10780',
     employeeName: 'Dr. James Wilson',
     sessionTypeName: 'On-Call Shift Coverage',
     postedAmount: 1750.00,
     actualPaidAmount: 1750.00,
-    payPeriod: '2026-PP16',
+    payPeriod: '2026-BW16',
     status: 'Matched'
   },
   {
     id: 'REC-503',
-    submissionId: 'SUB-2026-0792',
+    submissionId: 'SUB-2026-BW16-0806',
     employeeEzid: 'EZ10355',
     employeeName: 'Dr. Robert Taylor',
     sessionTypeName: 'Trauma Call Premium',
     postedAmount: 1500.00,
     actualPaidAmount: 1000.00,
-    payPeriod: '2026-PP15',
+    payPeriod: '2026-BW16',
     status: 'Amount Discrepancy',
     resolutionNotes: 'Workday Activity Pay Detail processed 2 units instead of approved 3 units ($500 variance).'
   },
   {
     id: 'REC-504',
-    submissionId: 'SUB-2026-0788',
+    submissionId: 'SUB-2026-BW17-0802',
     employeeEzid: 'EZ10144',
     employeeName: 'Dr. Michael Chen',
     sessionTypeName: 'Surgical Overtime Assistance',
     postedAmount: 1800.00,
     actualPaidAmount: 0.00,
-    payPeriod: '2026-PP15',
+    payPeriod: '2026-BW17',
     status: 'Missing Payment',
     resolutionNotes: 'Line item dropped during Workday batch run; pending off-cycle adjustment.'
   }
@@ -444,25 +455,25 @@ export const initialAgentActivities: AgentActivity[] = [
     id: 'ACT-101',
     timestamp: '2026-08-19 14:32:11',
     agentName: 'Intake & Ingestion Agent',
-    action: 'Ingested submission SUB-2026-0802 from Dr. Michael Chen; auto-calculated approval routing to VP/SVP ($3,800.00).',
+    action: 'Ingested submission SUB-2026-BW17-0802 from Dr. Michael Chen; auto-calculated approval routing to VP/SVP ($3,800.00).',
     status: 'info',
-    submissionId: 'SUB-2026-0802'
+    submissionId: 'SUB-2026-BW17-0802'
   },
   {
     id: 'ACT-102',
     timestamp: '2026-08-18 10:15:25',
     agentName: 'Validation Agent',
-    action: 'Ran real-time eligibility check on SUB-2026-0801: 2/2 employees active, cost centers valid.',
+    action: 'Ran real-time eligibility check on SUB-2026-BW17-0801: 2/2 employees active, cost centers valid.',
     status: 'success',
-    submissionId: 'SUB-2026-0801'
+    submissionId: 'SUB-2026-BW17-0801'
   },
   {
     id: 'ACT-103',
     timestamp: '2026-08-16 09:20:12',
     agentName: 'Exception & Resolution Agent',
-    action: 'Detected Terminated Employee EZ10599 & Duplicate date on SUB-2026-0803. Sent SLA alert to Compensation.',
+    action: 'Detected Terminated Employee EZ10599 & Duplicate date on SUB-2026-BW17-0803. Sent SLA alert to Compensation.',
     status: 'warning',
-    submissionId: 'SUB-2026-0803'
+    submissionId: 'SUB-2026-BW17-0803'
   },
   {
     id: 'ACT-104',
@@ -477,13 +488,13 @@ export const initialAgentActivities: AgentActivity[] = [
     agentName: 'Workday Integration Agent',
     action: 'Workday Sandbox pre-load simulation passed with 100% clean load. Promoted to Production.',
     status: 'success',
-    submissionId: 'SUB-2026-0807'
+    submissionId: 'SUB-2026-BW16-0807'
   },
   {
     id: 'ACT-106',
     timestamp: '2026-08-10 18:30:00',
     agentName: 'Reconciliation & Audit Agent',
-    action: 'Reconciled 2026-PP16 Activity Pay Detail Report against posted submissions. 2 discrepancies flagged.',
+    action: 'Reconciled 2026-BW15 Activity Pay Detail Report against posted submissions. 2 discrepancies flagged.',
     status: 'info'
   }
 ];
