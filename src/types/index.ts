@@ -57,6 +57,8 @@ export interface SessionLineItem {
   costCenterAllocations: CostAllocation[];
   lineStatus: LineItemStatus;
   exceptionMessage?: string;
+  approvalStatus?: 'Pending' | 'Approved' | 'Rejected';
+  rejectionReason?: string;
 }
 
 export type SubmissionStatus =

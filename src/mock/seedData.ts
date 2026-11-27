@@ -29,6 +29,12 @@ export const initialEmployees: Employee[] = [
   { ezid: 'EZ11789', name: 'Dr. Carlos Mendez', department: 'Surgery', status: 'Active', jobTitle: 'Trauma Specialist' },
   { ezid: 'EZ11844', name: 'Dr. Patricia Moore', department: 'Emergency Medicine', status: 'Active', jobTitle: 'ER Supervisor' },
   { ezid: 'EZ11901', name: 'Dr. Kevin Sterling', department: 'Pediatrics', status: 'Active', jobTitle: 'Pediatric Cardiologist' },
+  // Employees from Session Pay EIB template -Sample file.xlsx
+  { ezid: '1234', name: 'Jossue Brandon', department: 'Internal Medicine', status: 'Active', jobTitle: 'Physician (FPG-DOM)' },
+  { ezid: '4567', name: 'Denise Diaz', department: 'Internal Medicine', status: 'Active', jobTitle: 'Physician (FPG-DOM)' },
+  { ezid: '7894', name: 'Gianna Espejo', department: 'Cardiology', status: 'Active', jobTitle: 'Management (Cardiology)' },
+  { ezid: '2587', name: 'Blanca Nieves', department: 'Emergency Medicine', status: 'Active', jobTitle: 'Administration Support Services' },
+  { ezid: '2299', name: 'John Smith', department: 'Emergency Medicine', status: 'Active', jobTitle: 'ED Provider (Emergency)' },
 ];
 
 export const initialCostCenters: CostCenter[] = [
@@ -45,6 +51,11 @@ export const initialCostCenters: CostCenter[] = [
   { code: 'CC-PFG-PED-330', description: 'PFG Pediatrics Specialist Group', company: 'Montefiore Physician Faculty Group (PFG)', active: true },
   { code: 'CC-4521-UNK', description: 'Legacy Allocation Pool (Inactive)', company: 'Montefiore Medical Center', active: false },
   { code: 'CC-9010-EXEC', description: 'Compensation Administrative Pool', company: 'Montefiore Health System', active: true },
+  // Cost Centers / Worktags from Session Pay EIB template -Sample file.xlsx
+  { code: '8000 - 00000000 FPG-DOM - INFECTIOUS DISEASES', description: 'FPG-DOM Infectious Diseases', company: '8000 (FPG)', active: true },
+  { code: '8000 - 00000000 Cardiology Teaching', description: 'Cardiology Teaching', company: '8000 (FPG)', active: true },
+  { code: '8000 - 00000000 FPG_Er Ed Moses Emergency Room', description: 'FPG Er Ed Moses Emergency Room', company: '8000 (FPG)', active: true },
+  { code: '8000 - 00000000 Emergency Services Ed Providers', description: 'Emergency Services Ed Providers', company: '8000 (FPG)', active: true },
 ];
 
 export const initialSessionTypes: SessionType[] = [
@@ -56,6 +67,10 @@ export const initialSessionTypes: SessionType[] = [
   { id: 'ST-06', name: 'Pediatric Tele-Consult Bonus', defaultRate: 150.00, department: 'Pediatrics', editable: false },
   { id: 'ST-07', name: 'Trauma Call Premium', defaultRate: 500.00, department: 'Emergency Medicine', editable: false },
   { id: 'ST-08', name: 'Oncology Research Session', defaultRate: 300.00, department: 'Oncology', editable: false },
+  // Session Types from Session Pay EIB template -Sample file.xlsx
+  { id: 'ST-09', name: 'MOONLIGHTING_Shift_W_HRS', defaultRate: 125.00, department: 'Internal Medicine', editable: true },
+  { id: 'ST-10', name: 'NURSINGSERVICES_Shift_N_HRS', defaultRate: 75.00, department: 'Cardiology', editable: false },
+  { id: 'ST-11', name: 'NURSINGSERVICES_Shift_D_HRS', defaultRate: 95.00, department: 'Emergency Medicine', editable: false },
 ];
 
 export const initialSubmissions: SessionSubmission[] = [
@@ -338,6 +353,459 @@ export const initialSubmissions: SessionSubmission[] = [
         unitRate: 250.00,
         lineAmount: 2500.00,
         costCenterAllocations: [{ costCenterCode: 'CC-1010-CARD', percentage: 100, amount: 2500.00 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-2026-BW17-0809',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Dr. Brian O\'Connor',
+    department: 'Pediatrics',
+    submissionDate: '2026-08-19',
+    status: 'Pending Approval',
+    totalAmount: 1650.00,
+    requiredApprovalLevel: 'Manager/Director',
+    approverAssigned: 'O\'Brian (Manager)',
+    agingDays: 2,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'L-901',
+        employeeEzid: 'EZ11155',
+        employeeName: 'Dr. Brian O\'Connor',
+        orgUnit: 'Neonatal ICU',
+        sessionTypeId: 'ST-06',
+        sessionTypeName: 'Pediatric Tele-Consult Bonus',
+        dateOfService: '2026-08-15',
+        units: 6,
+        unitRate: 150.00,
+        lineAmount: 900.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-PFG-PED-330', percentage: 100, amount: 900.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'L-902',
+        employeeEzid: 'EZ11901',
+        employeeName: 'Dr. Kevin Sterling',
+        orgUnit: 'Pediatric Cardiology',
+        sessionTypeId: 'ST-02',
+        sessionTypeName: 'Moonlighting - Departmental',
+        dateOfService: '2026-08-16',
+        units: 3,
+        unitRate: 250.00,
+        lineAmount: 750.00,
+        costCenterAllocations: [
+          { costCenterCode: 'CC-3050-PED', percentage: 60, amount: 450.00 },
+          { costCenterCode: 'CC-PFG-PED-330', percentage: 40, amount: 300.00 }
+        ],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-2026-BW17-0810',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Dr. Jessica Martinez',
+    department: 'Emergency Medicine',
+    submissionDate: '2026-08-20',
+    status: 'Pending Approval',
+    totalAmount: 1850.00,
+    requiredApprovalLevel: 'Manager/Director',
+    approverAssigned: 'O\'Brian (Manager)',
+    agingDays: 1,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'L-1001',
+        employeeEzid: 'EZ11022',
+        employeeName: 'Dr. Jessica Martinez',
+        orgUnit: 'ER Main Triage',
+        sessionTypeId: 'ST-07',
+        sessionTypeName: 'Trauma Call Premium',
+        dateOfService: '2026-08-17',
+        units: 2,
+        unitRate: 500.00,
+        lineAmount: 1000.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-4060-EMERG', percentage: 100, amount: 1000.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'L-1002',
+        employeeEzid: 'EZ11844',
+        employeeName: 'Dr. Patricia Moore',
+        orgUnit: 'ER Fast Track',
+        sessionTypeId: 'ST-01',
+        sessionTypeName: 'On-Call Shift Coverage',
+        dateOfService: '2026-08-18',
+        units: 5,
+        unitRate: 170.00,
+        lineAmount: 850.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-4060-EMERG', percentage: 100, amount: 850.00 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-2026-BW17-0811',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Dr. Christopher Lee',
+    department: 'Internal Medicine',
+    submissionDate: '2026-08-20',
+    status: 'Pending Approval',
+    totalAmount: 1400.00,
+    requiredApprovalLevel: 'Manager/Director',
+    approverAssigned: 'O\'Brian (Manager)',
+    agingDays: 1,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'L-1101',
+        employeeEzid: 'EZ11566',
+        employeeName: 'Dr. Christopher Lee',
+        orgUnit: 'General Medicine Floor 4',
+        sessionTypeId: 'ST-05',
+        sessionTypeName: 'Weekend Hospitalist Rounding',
+        dateOfService: '2026-08-16',
+        units: 3,
+        unitRate: 280.00,
+        lineAmount: 840.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-7012-INT', percentage: 100, amount: 840.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'L-1102',
+        employeeEzid: 'EZ10633',
+        employeeName: 'Dr. Maria Santos',
+        orgUnit: 'General Medicine Floor 5',
+        sessionTypeId: 'ST-05',
+        sessionTypeName: 'Weekend Hospitalist Rounding',
+        dateOfService: '2026-08-17',
+        units: 2,
+        unitRate: 280.00,
+        lineAmount: 560.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-7012-INT', percentage: 100, amount: 560.00 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-2026-BW17-0812',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Dr. Sophia Zhang',
+    department: 'Radiology',
+    submissionDate: '2026-08-21',
+    status: 'Pending Approval',
+    totalAmount: 1280.00,
+    requiredApprovalLevel: 'Manager/Director',
+    approverAssigned: 'O\'Brian (Manager)',
+    agingDays: 1,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'L-1201',
+        employeeEzid: 'EZ11290',
+        employeeName: 'Dr. Sophia Zhang',
+        orgUnit: 'Interventional Radiology',
+        sessionTypeId: 'ST-03',
+        sessionTypeName: 'Extra Clinical Session (4 Hr)',
+        dateOfService: '2026-08-19',
+        units: 4,
+        unitRate: 320.00,
+        lineAmount: 1280.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-6090-RAD', percentage: 100, amount: 1280.00 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-2026-BW17-0813',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Dr. Marcus Brody',
+    department: 'Oncology',
+    submissionDate: '2026-08-20',
+    status: 'Pending Approval',
+    totalAmount: 2700.00,
+    requiredApprovalLevel: 'VP/SVP',
+    approverAssigned: 'Dr. VP Harrison (SVP)',
+    agingDays: 2,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'L-1301',
+        employeeEzid: 'EZ11314',
+        employeeName: 'Dr. Marcus Brody',
+        orgUnit: 'Hematology Infusion Center',
+        sessionTypeId: 'ST-08',
+        sessionTypeName: 'Oncology Research Session',
+        dateOfService: '2026-08-15',
+        units: 5,
+        unitRate: 300.00,
+        lineAmount: 1500.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-5080-ONC', percentage: 100, amount: 1500.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'L-1302',
+        employeeEzid: 'EZ10412',
+        employeeName: 'Dr. Emily Vance',
+        orgUnit: 'Clinical Trials Lab',
+        sessionTypeId: 'ST-08',
+        sessionTypeName: 'Oncology Research Session',
+        dateOfService: '2026-08-16',
+        units: 4,
+        unitRate: 300.00,
+        lineAmount: 1200.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-5080-ONC', percentage: 100, amount: 1200.00 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-2026-BW17-0814',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Dr. Hannah Abbott',
+    department: 'Cardiology',
+    submissionDate: '2026-08-19',
+    status: 'Pending Approval',
+    totalAmount: 2240.00,
+    requiredApprovalLevel: 'VP/SVP',
+    approverAssigned: 'Dr. VP Harrison (SVP)',
+    agingDays: 2,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'L-1401',
+        employeeEzid: 'EZ11620',
+        employeeName: 'Dr. Hannah Abbott',
+        orgUnit: 'Cardiovascular ICU',
+        sessionTypeId: 'ST-03',
+        sessionTypeName: 'Extra Clinical Session (4 Hr)',
+        dateOfService: '2026-08-14',
+        units: 4,
+        unitRate: 320.00,
+        lineAmount: 1280.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-PFG-CARD-110', percentage: 100, amount: 1280.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'L-1402',
+        employeeEzid: 'EZ10811',
+        employeeName: 'Dr. Lisa Patel',
+        orgUnit: 'Cardiology Outpatient',
+        sessionTypeId: 'ST-03',
+        sessionTypeName: 'Extra Clinical Session (4 Hr)',
+        dateOfService: '2026-08-15',
+        units: 3,
+        unitRate: 320.00,
+        lineAmount: 960.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-1010-CARD', percentage: 100, amount: 960.00 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-2026-BW17-0815',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Dr. James Wilson',
+    department: 'Neurology',
+    submissionDate: '2026-08-16',
+    status: 'Approved',
+    totalAmount: 1575.00,
+    requiredApprovalLevel: 'Manager/Director',
+    approverAssigned: 'O\'Brian (Manager)',
+    approvalDate: '2026-08-18',
+    approvalComments: 'Verified stroke call coverage.',
+    agingDays: 3,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'L-1501',
+        employeeEzid: 'EZ10780',
+        employeeName: 'Dr. James Wilson',
+        orgUnit: 'Stroke Center',
+        sessionTypeId: 'ST-01',
+        sessionTypeName: 'On-Call Shift Coverage',
+        dateOfService: '2026-08-13',
+        units: 9,
+        unitRate: 175.00,
+        lineAmount: 1575.00,
+        costCenterAllocations: [{ costCenterCode: 'CC-8025-NEURO', percentage: 100, amount: 1575.00 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  // Submissions directly mapped from Session Pay EIB template -Sample file.xlsx
+  {
+    id: 'SUB-EIB-2026-CARD-001',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Marlon Ruiz',
+    department: 'Cardiology',
+    submissionDate: '2026-10-01',
+    status: 'Pending Approval',
+    totalAmount: 1687.50,
+    requiredApprovalLevel: 'Manager/Director',
+    approverAssigned: 'O\'Brian (Manager)',
+    agingDays: 1,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'EIB-C1',
+        employeeEzid: '7894',
+        employeeName: 'Gianna Espejo',
+        orgUnit: 'DEPARTMENT OF CARDIOLOGY - Management',
+        sessionTypeId: 'ST-10',
+        sessionTypeName: 'NURSINGSERVICES_Shift_N_HRS',
+        dateOfService: '2026-08-03',
+        units: 7.5,
+        unitRate: 75.00,
+        lineAmount: 562.50,
+        costCenterAllocations: [{ costCenterCode: '8000 - 00000000 Cardiology Teaching', percentage: 100, amount: 562.50 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'EIB-C2',
+        employeeEzid: '7894',
+        employeeName: 'Gianna Espejo',
+        orgUnit: 'DEPARTMENT OF CARDIOLOGY - Management',
+        sessionTypeId: 'ST-10',
+        sessionTypeName: 'NURSINGSERVICES_Shift_N_HRS',
+        dateOfService: '2026-08-05',
+        units: 7.5,
+        unitRate: 75.00,
+        lineAmount: 562.50,
+        costCenterAllocations: [{ costCenterCode: '8000 - 00000000 Cardiology Teaching', percentage: 100, amount: 562.50 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'EIB-C3',
+        employeeEzid: '7894',
+        employeeName: 'Gianna Espejo',
+        orgUnit: 'DEPARTMENT OF CARDIOLOGY - Management',
+        sessionTypeId: 'ST-10',
+        sessionTypeName: 'NURSINGSERVICES_Shift_N_HRS',
+        dateOfService: '2026-08-08',
+        units: 7.5,
+        unitRate: 75.00,
+        lineAmount: 562.50,
+        costCenterAllocations: [{ costCenterCode: '8000 - 00000000 Cardiology Teaching', percentage: 100, amount: 562.50 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-EIB-2026-MED-002',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Eli Torres - FPG',
+    department: 'Internal Medicine',
+    submissionDate: '2026-10-01',
+    status: 'Pending Approval',
+    totalAmount: 4750.00,
+    requiredApprovalLevel: 'VP/SVP',
+    approverAssigned: 'Dr. VP Harrison (SVP)',
+    agingDays: 1,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'EIB-M1',
+        employeeEzid: '1234',
+        employeeName: 'Jossue Brandon',
+        orgUnit: 'DEPARTMENT OF MEDICINE - Physicians',
+        sessionTypeId: 'ST-09',
+        sessionTypeName: 'MOONLIGHTING_Shift_W_HRS',
+        dateOfService: '2026-08-01',
+        units: 6,
+        unitRate: 125.00,
+        lineAmount: 750.00,
+        costCenterAllocations: [{ costCenterCode: '8000 - 00000000 FPG-DOM - INFECTIOUS DISEASES', percentage: 100, amount: 750.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'EIB-M2',
+        employeeEzid: '1234',
+        employeeName: 'Jossue Brandon',
+        orgUnit: 'DEPARTMENT OF MEDICINE - Physicians',
+        sessionTypeId: 'ST-09',
+        sessionTypeName: 'MOONLIGHTING_Shift_W_HRS',
+        dateOfService: '2026-08-02',
+        units: 6,
+        unitRate: 125.00,
+        lineAmount: 750.00,
+        costCenterAllocations: [{ costCenterCode: '8000 - 00000000 FPG-DOM - INFECTIOUS DISEASES', percentage: 100, amount: 750.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'EIB-M3',
+        employeeEzid: '4567',
+        employeeName: 'Denise Diaz',
+        orgUnit: 'DEPARTMENT OF MEDICINE - Physicians',
+        sessionTypeId: 'ST-09',
+        sessionTypeName: 'MOONLIGHTING_Shift_W_HRS',
+        dateOfService: '2026-08-02',
+        units: 4,
+        unitRate: 125.00,
+        lineAmount: 500.00,
+        costCenterAllocations: [{ costCenterCode: '8000 - 00000000 FPG-DOM - INFECTIOUS DISEASES', percentage: 100, amount: 500.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'EIB-M4',
+        employeeEzid: '4567',
+        employeeName: 'Denise Diaz',
+        orgUnit: 'DEPARTMENT OF MEDICINE - Physicians',
+        sessionTypeId: 'ST-09',
+        sessionTypeName: 'MOONLIGHTING_Shift_W_HRS',
+        dateOfService: '2026-07-26',
+        units: 6,
+        unitRate: 125.00,
+        lineAmount: 750.00,
+        costCenterAllocations: [{ costCenterCode: '8000 - 00000000 FPG-DOM - INFECTIOUS DISEASES', percentage: 100, amount: 750.00 }],
+        lineStatus: 'valid'
+      }
+    ]
+  },
+  {
+    id: 'SUB-EIB-2026-EMERG-003',
+    payrollCycle: '2026-BW17',
+    initiatorName: 'Erika Velez - FPG',
+    department: 'Emergency Medicine',
+    submissionDate: '2026-10-01',
+    status: 'Pending Approval',
+    totalAmount: 2755.00,
+    requiredApprovalLevel: 'VP/SVP',
+    approverAssigned: 'Dr. VP Harrison (SVP)',
+    agingDays: 1,
+    validationFlags: { eligibility: true, duplicates: true, terminated: true, costCenter: true, approvalThreshold: true },
+    lineItems: [
+      {
+        id: 'EIB-E1',
+        employeeEzid: '2587',
+        employeeName: 'Blanca Nieves',
+        orgUnit: 'DEPARTMENT OF EMERGENCY - Management',
+        sessionTypeId: 'ST-11',
+        sessionTypeName: 'NURSINGSERVICES_Shift_D_HRS',
+        dateOfService: '2026-07-29',
+        units: 5,
+        unitRate: 95.00,
+        lineAmount: 475.00,
+        costCenterAllocations: [{ costCenterCode: '8000 - 00000000 FPG_Er Ed Moses Emergency Room', percentage: 100, amount: 475.00 }],
+        lineStatus: 'valid'
+      },
+      {
+        id: 'EIB-E2',
+        employeeEzid: '2299',
+        employeeName: 'John Smith',
+        orgUnit: 'DEPARTMENT OF EMERGENCY - Management',
+        sessionTypeId: 'ST-11',
+        sessionTypeName: 'NURSINGSERVICES_Shift_D_HRS',
+        dateOfService: '2026-08-06',
+        units: 3,
+        unitRate: 95.00,
+        lineAmount: 285.00,
+        costCenterAllocations: [
+          { costCenterCode: '8000 - 00000000 FPG_Er Ed Moses Emergency Room', percentage: 86, amount: 245.10 },
+          { costCenterCode: '8000 - 00000000 Emergency Services Ed Providers', percentage: 14, amount: 39.90 }
+        ],
         lineStatus: 'valid'
       }
     ]

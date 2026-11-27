@@ -6,17 +6,16 @@ import {
   CheckCircle2, 
   AlertOctagon, 
   Wrench, 
-  ArrowRight, 
+  Download,
   Loader2, 
-  ShieldCheck,
-  Server,
-  Layers
+  ShieldCheck
 } from 'lucide-react';
 
 export const EIBWorkdaySimulator: React.FC = () => {
   const { 
     submissions, 
     generateEIBBatch, 
+    exportEIBBatchExcel,
     runSandboxSimulation, 
     fixSandboxErrors, 
     promoteToProduction 
@@ -66,6 +65,16 @@ export const EIBWorkdaySimulator: React.FC = () => {
           </button>
 
           <button
+            onClick={exportEIBBatchExcel}
+            disabled={batchedSubmissions.length === 0 && validatedSubmissions.length === 0}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5"
+            title="Download consolidated file in Workday EIB v45.0 (.xlsx) template format"
+          >
+            <Download className="w-4 h-4" />
+            Download Workday EIB (.xlsx)
+          </button>
+
+          <button
             onClick={() => handleSimulateSandbox(false)}
             disabled={batchedSubmissions.length === 0 || isSimulating}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5"
@@ -103,7 +112,7 @@ export const EIBWorkdaySimulator: React.FC = () => {
             <span className="text-xs font-extrabold uppercase">2. EIB Master Batch</span>
             <span className="w-6 h-6 rounded-full bg-indigo-200 text-indigo-900 text-xs font-black flex items-center justify-center">{batchedSubmissions.length}</span>
           </div>
-          <p className="text-xs font-medium">Consolidated Workday EIB XML master file formatted.</p>
+          <p className="text-xs font-medium">Consolidated Workday EIB v45.0 (.xlsx) master file formatted.</p>
         </div>
 
         {/* Step 3 */}
@@ -226,53 +235,82 @@ export const EIBWorkdaySimulator: React.FC = () => {
           )}
         </div>
 
-        {/* Desktop View: Full Data Table (>= md) */}
+        {/* Desktop View: Workday EIB v45.0 Columns Preview Table (>= md) */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[800px]">
+          <table className="w-full text-left text-xs border-collapse min-w-[1250px]">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider whitespace-nowrap">
-                <th className="p-3.5">Submission ID</th>
-                <th className="p-3.5">Initiator</th>
-                <th className="p-3.5">Department</th>
-                <th className="p-3.5 text-right">Line Items</th>
-                <th className="p-3.5 text-right">Total Batch Amount</th>
-                <th className="p-3.5">Cost Center Split</th>
-                <th className="p-3.5">Current Status</th>
+              <tr className="bg-[#333399] text-white font-bold tracking-wider whitespace-nowrap">
+                <th className="p-3">Initiator*</th>
+                <th className="p-3">Effective Date*</th>
+                <th className="p-3">Employee*</th>
+                <th className="p-3">Position</th>
+                <th className="p-3">Academic Period*</th>
+                <th className="p-3">Period Activity</th>
+                <th className="p-3">Reason*</th>
+                <th className="p-3 text-right">Assigned Qty</th>
+                <th className="p-3 text-right">Unit Rate</th>
+                <th className="p-3 text-right">Assigned Amount</th>
+                <th className="p-3">Comment-DOS</th>
+                <th className="p-3">Costing Worktag+</th>
+                <th className="p-3 text-right">Dist %</th>
+                <th className="p-3">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
               {batchedSubmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
+                  <td colSpan={14} className="p-8 text-center text-slate-400">
                     No submissions currently in the EIB Batch queue. Click "Generate EIB Batch" to consolidate validated submissions.
                   </td>
                 </tr>
               ) : (
-                batchedSubmissions.map((sub) => (
-                  <tr key={sub.id} className="hover:bg-slate-50/80 transition-colors whitespace-nowrap">
-                    <td className="p-3.5 font-bold text-indigo-700">{sub.id}</td>
-                    <td className="p-3.5">{sub.initiatorName}</td>
-                    <td className="p-3.5">{sub.department}</td>
-                    <td className="p-3.5 text-right font-bold text-slate-700">{sub.lineItems.length}</td>
-                    <td className="p-3.5 text-right font-extrabold text-slate-900">
-                      ${sub.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td className="p-3.5 font-mono text-[11px] text-slate-600">
-                      {sub.lineItems[0]?.costCenterAllocations.map(c => c.costCenterCode).join(', ')}
-                    </td>
-                    <td className="p-3.5">
-                      <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                        sub.status === 'Sandbox Error' 
-                          ? 'badge-sandbox-error' 
-                          : sub.status === 'Uploaded to Sandbox' 
-                            ? 'badge-validated' 
-                            : 'badge-eib'
-                      }`}>
-                        {sub.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))
+                batchedSubmissions.flatMap((sub) =>
+                  sub.lineItems
+                    .filter((l) => l.approvalStatus !== 'Rejected')
+                    .flatMap((line) => {
+                      const deptUpper = sub.department.toUpperCase();
+                      const deptToken = deptUpper.replace(/[^A-Z0-9]+/g, '_');
+                      const sessionToken = line.sessionTypeName.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+                      const periodActivity = `${sessionToken}_${deptToken}_Physicians`;
+                      const dosSlashed = line.dateOfService.replace(/-/g, '/');
+                      const allocs = line.costCenterAllocations.length > 0
+                        ? line.costCenterAllocations
+                        : [{ costCenterCode: '-', percentage: 100, amount: line.lineAmount }];
+
+                      return allocs.map((alloc, aIdx) => (
+                        <tr key={`${sub.id}-${line.id}-${aIdx}`} className="hover:bg-slate-50/80 transition-colors whitespace-nowrap">
+                          <td className="p-3 font-semibold text-slate-800">{aIdx === 0 ? sub.initiatorName : ''}</td>
+                          <td className="p-3 font-mono text-slate-600">{aIdx === 0 ? sub.submissionDate : ''}</td>
+                          <td className="p-3 font-mono font-bold text-indigo-700">{aIdx === 0 ? line.employeeEzid : ''}</td>
+                          <td className="p-3">{aIdx === 0 ? line.employeeName : ''}</td>
+                          <td className="p-3 text-[11px]">{aIdx === 0 ? `DEPARTMENT OF ${deptUpper}` : ''}</td>
+                          <td className="p-3 font-mono text-[11px] text-slate-600">{aIdx === 0 ? periodActivity : ''}</td>
+                          <td className="p-3 font-mono text-[11px]">{aIdx === 0 ? 'Session_Pay' : ''}</td>
+                          <td className="p-3 text-right font-bold">{aIdx === 0 ? line.units : ''}</td>
+                          <td className="p-3 text-right">{aIdx === 0 ? `$${line.unitRate.toFixed(2)}` : ''}</td>
+                          <td className="p-3 text-right font-extrabold text-slate-900">
+                            {aIdx === 0 ? `$${line.lineAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : ''}
+                          </td>
+                          <td className="p-3 font-mono text-[11px] text-slate-600">{aIdx === 0 ? `${dosSlashed} - ${dosSlashed}` : ''}</td>
+                          <td className="p-3 font-mono text-[11px] text-slate-700">{alloc.costCenterCode}</td>
+                          <td className="p-3 text-right font-mono">{(alloc.percentage / 100).toFixed(2)}</td>
+                          <td className="p-3">
+                            {aIdx === 0 && (
+                              <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                                sub.status === 'Sandbox Error' 
+                                  ? 'badge-sandbox-error' 
+                                  : sub.status === 'Uploaded to Sandbox' 
+                                    ? 'badge-validated' 
+                                    : 'badge-eib'
+                              }`}>
+                                {sub.status}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ));
+                    })
+                )
               )}
             </tbody>
           </table>

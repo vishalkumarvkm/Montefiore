@@ -21,6 +21,7 @@ import {
   initialReconciliationRecords,
   initialAgentActivities
 } from '../mock/seedData';
+import { downloadWorkdayEIBExcel, parseWorkdayEIBExcel } from '../utils/workdayEibExport';
 
 export type TabType = 
   | 'dashboard' 
@@ -80,9 +81,13 @@ interface AppContextType {
   approveSubmission: (submissionId: string, comments: string) => void;
   massApproveSubmissions: (submissionIds: string[], comments: string) => void;
   rejectSubmission: (submissionId: string, reason: string) => void;
+  approveLineItem: (submissionId: string, lineItemId: string, comments?: string) => void;
+  rejectLineItem: (submissionId: string, lineItemId: string, reason: string) => void;
+  editApproverLineItem: (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => void;
   resolveLineItemException: (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => void;
   bulkValidateSubmissions: (submissionIds: string[]) => void;
   generateEIBBatch: () => void;
+  exportEIBBatchExcel: () => void;
   runSandboxSimulation: (shouldFail?: boolean) => void;
   fixSandboxErrors: () => void;
   promoteToProduction: () => void;
@@ -91,6 +96,7 @@ interface AppContextType {
   // Excel & Reporting Utilities
   exportDepartmentExcel: (department: string) => void;
   exportPFGCostCenterReport: (payrollCycle?: string) => void;
+  importWorkdayEIBFile: (file: File) => Promise<void>;
 
   // Admin Actions
   addSessionType: (st: Omit<SessionType, 'id'>) => void;
@@ -247,73 +253,83 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     URL.revokeObjectURL(url);
   };
 
-  // Export Excel/CSV by Department
+  // Export Workday EIB Excel by Department
   const exportDepartmentExcel = (department: string) => {
-    const targetSubs = !department || department === 'All'
-      ? submissions
-      : submissions.filter(s => s.department.toLowerCase() === department.toLowerCase());
+    if (!department || department.toLowerCase() === 'all') {
+      addToast('warning', 'Select Department First', 'Please select a specific department before exporting data.');
+      return;
+    }
+
+    const targetSubs = submissions.filter(s => s.department.toLowerCase() === department.toLowerCase());
 
     if (targetSubs.length === 0) {
       addToast('warning', 'No Records Found', `No submissions found for department: ${department}`);
       return;
     }
 
-    const headers = [
-      'Submission ID',
-      'Payroll Cycle',
-      'Department',
-      'Submission Date',
-      'Status',
-      'Total Amount ($)',
-      'Approval Level',
-      'Approver Assigned',
-      'Line Item ID',
-      'Employee EZID',
-      'Employee Name',
-      'Org Unit',
-      'Session Type',
-      'Date of Service',
-      'Units',
-      'Unit Rate ($)',
-      'Line Amount ($)',
-      'Cost Centers (Split)',
-      'Line Status',
-      'Attention Reason'
-    ];
-
-    const rows: (string | number)[][] = [];
-    targetSubs.forEach(sub => {
-      sub.lineItems.forEach(line => {
-        const ccStr = line.costCenterAllocations.map(c => `${c.costCenterCode} (${c.percentage}%)`).join('; ');
-        rows.push([
-          sub.id,
-          sub.payrollCycle || currentPayrollCycle,
-          sub.department,
-          sub.submissionDate,
-          sub.status === 'Exception' ? 'Attention Required' : sub.status,
-          sub.totalAmount.toFixed(2),
-          sub.requiredApprovalLevel,
-          sub.approverAssigned || 'Unassigned',
-          line.id,
-          line.employeeEzid,
-          line.employeeName,
-          line.orgUnit,
-          line.sessionTypeName,
-          line.dateOfService,
-          line.units,
-          line.unitRate.toFixed(2),
-          line.lineAmount.toFixed(2),
-          ccStr,
-          line.lineStatus,
-          line.exceptionMessage || 'N/A'
-        ]);
-      });
-    });
-
     const safeDept = (department || 'All').replace(/[^a-zA-Z0-9]/g, '_');
-    const filename = `Montefiore_SessionPay_${safeDept}_${new Date().toISOString().substring(0, 10)}.csv`;
-    downloadCSV(filename, headers, rows);
-    addToast('success', 'Excel Export Ready', `Downloaded ${rows.length} session pay records for ${department}.`);
+    const filename = `Montefiore_Workday_EIB_${safeDept}_${new Date().toISOString().substring(0, 10)}.xlsx`;
+    const count = downloadWorkdayEIBExcel(filename, targetSubs, costCenters);
+    addToast('success', 'Workday EIB Export Ready', `Downloaded ${count} session pay records in Workday EIB format for ${department}.`);
+  };
+
+  // Export Master EIB Batch Excel
+  const exportEIBBatchExcel = () => {
+    const targetSubs = submissions.filter(
+      s => s.status === 'In EIB Batch' || s.status === 'Uploaded to Sandbox' || s.status === 'Sandbox Error' || s.status === 'Validated'
+    );
+
+    if (targetSubs.length === 0) {
+      addToast('warning', 'No EIB Records', 'No validated or batched submissions available to export.');
+      return;
+    }
+
+    const filename = `Montefiore_Workday_EIB_Master_${new Date().toISOString().substring(0, 10)}.xlsx`;
+    const count = downloadWorkdayEIBExcel(filename, targetSubs, costCenters);
+    logAudit('Compensation Reviewer', 'Reviewer', 'EIB_EXCEL_EXPORTED', 'BATCH-MASTER', `Exported ${count} line items in Workday EIB v45.0 format (${filename}).`);
+    addToast('success', 'Workday EIB Master Downloaded', `Exported ${count} records in Workday EIB v45.0 format.`);
+  };
+
+  // Import Workday EIB (.xlsx) file into Submissions Queue
+  const importWorkdayEIBFile = async (file: File) => {
+    try {
+      const importedSubs = await parseWorkdayEIBExcel(file, currentPayrollCycle);
+      if (importedSubs.length === 0) {
+        addToast('warning', 'No Records Imported', `No valid data rows found in ${file.name}.`);
+        return;
+      }
+
+      setSubmissions((prev) => [...importedSubs, ...prev]);
+
+      // Register any new cost centers/worktags from the uploaded EIB file
+      setCostCenters((prev) => {
+        const existingCodes = new Set(prev.map(c => c.code));
+        const newCCs: CostCenter[] = [];
+        importedSubs.forEach(sub => {
+          sub.lineItems.forEach(line => {
+            line.costCenterAllocations.forEach(alloc => {
+              if (alloc.costCenterCode && !existingCodes.has(alloc.costCenterCode)) {
+                existingCodes.add(alloc.costCenterCode);
+                newCCs.push({
+                  code: alloc.costCenterCode,
+                  description: alloc.costCenterCode.replace(/^8000\s*-\s*0+\s*/, ''),
+                  company: '8000 (FPG)',
+                  active: true
+                });
+              }
+            });
+          });
+        });
+        return newCCs.length > 0 ? [...prev, ...newCCs] : prev;
+      });
+
+      const totalLines = importedSubs.reduce((acc, s) => acc + s.lineItems.length, 0);
+      logAudit('System Import', currentRole, 'EIB_EXCEL_IMPORTED', 'EIB-IMPORT', `Imported ${importedSubs.length} submissions (${totalLines} requests) from ${file.name}.`);
+      logAgentActivity('Intake & Ingestion Agent', `Parsed Workday EIB file "${file.name}": loaded ${importedSubs.length} submissions (${totalLines} lines) into Approval Queue.`, 'success');
+      addToast('success', 'Workday EIB Imported', `Loaded ${importedSubs.length} submissions (${totalLines} requests) from ${file.name}.`);
+    } catch (err) {
+      addToast('error', 'Import Failed', err instanceof Error ? err.message : 'Unable to parse Workday EIB Excel file.');
+    }
   };
 
   // Export Cost Center Reporting for PFG & Finance
@@ -505,7 +521,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return {
           ...sub,
           status: 'Rejected',
-          rejectionReason: reason
+          rejectionReason: reason,
+          lineItems: sub.lineItems.map(l => ({ ...l, approvalStatus: 'Rejected', rejectionReason: l.rejectionReason || reason }))
         };
       }
       return sub;
@@ -515,6 +532,120 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     logAudit('Approver', roleName, 'SUBMISSION_REJECTED', submissionId, `Rejected submission. Reason: "${reason}"`);
     logAgentActivity('Exception & Resolution Agent', `Submission ${submissionId} rejected by approver. Returned to Initiator with feedback: ${reason}`, 'error', submissionId);
     addToast('error', 'Submission Rejected', `${submissionId} rejected and returned to Initiator.`);
+  };
+
+  // Approve Individual Line Item in Approver Queue
+  const approveLineItem = (submissionId: string, lineItemId: string, comments?: string) => {
+    const targetSub = submissions.find(s => s.id === submissionId);
+    if (!targetSub) return;
+
+    const updatedLines = targetSub.lineItems.map(l =>
+      l.id === lineItemId ? { ...l, approvalStatus: 'Approved' as const, rejectionReason: undefined } : l
+    );
+    const nonRejectedTotal = updatedLines
+      .filter(l => l.approvalStatus !== 'Rejected')
+      .reduce((acc, l) => acc + l.lineAmount, 0);
+    const allDecided = updatedLines.every(l => l.approvalStatus === 'Approved' || l.approvalStatus === 'Rejected');
+    const hasApproved = updatedLines.some(l => l.approvalStatus === 'Approved');
+    const finalizedStatus: 'Pending Approval' | 'Approved' | 'Rejected' = allDecided
+      ? (hasApproved ? 'Approved' : 'Rejected')
+      : 'Pending Approval';
+
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.id !== submissionId) return sub;
+      return {
+        ...sub,
+        lineItems: updatedLines,
+        totalAmount: nonRejectedTotal,
+        status: allDecided ? finalizedStatus : sub.status,
+        approvalDate: finalizedStatus === 'Approved' ? new Date().toISOString().substring(0, 10) : sub.approvalDate,
+        approvalComments: finalizedStatus === 'Approved' ? (comments || sub.approvalComments || 'Approved line-by-line by authorized authority.') : sub.approvalComments
+      };
+    }));
+
+    const roleName = currentRole === 'approver_vp' ? 'Approver (VP/SVP)' : 'Approver (Manager)';
+    logAudit('Approver', roleName, 'LINE_ITEM_APPROVED', submissionId, `Approved individual request ${lineItemId} in ${submissionId}.`);
+    if (finalizedStatus === 'Approved') {
+      logAgentActivity('Validation Agent', `All requests in ${submissionId} decided. Submission approved and moved to Validation Workbench.`, 'success', submissionId);
+      addToast('success', 'Submission Finalized & Approved', `Line ${lineItemId} approved. All requests in ${submissionId} are now decided.`);
+    } else {
+      addToast('success', 'Request Approved', `Approved individual request ${lineItemId} in ${submissionId}.`);
+    }
+  };
+
+  // Reject Individual Line Item in Approver Queue
+  const rejectLineItem = (submissionId: string, lineItemId: string, reason: string) => {
+    const targetSub = submissions.find(s => s.id === submissionId);
+    if (!targetSub) return;
+
+    const updatedLines = targetSub.lineItems.map(l =>
+      l.id === lineItemId ? { ...l, approvalStatus: 'Rejected' as const, rejectionReason: reason } : l
+    );
+    const nonRejectedTotal = updatedLines
+      .filter(l => l.approvalStatus !== 'Rejected')
+      .reduce((acc, l) => acc + l.lineAmount, 0);
+    const allDecided = updatedLines.every(l => l.approvalStatus === 'Approved' || l.approvalStatus === 'Rejected');
+    const hasApproved = updatedLines.some(l => l.approvalStatus === 'Approved');
+    const finalizedStatus: 'Pending Approval' | 'Approved' | 'Rejected' = allDecided
+      ? (hasApproved ? 'Approved' : 'Rejected')
+      : 'Pending Approval';
+
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.id !== submissionId) return sub;
+      return {
+        ...sub,
+        lineItems: updatedLines,
+        totalAmount: nonRejectedTotal,
+        status: allDecided ? finalizedStatus : sub.status,
+        approvalDate: finalizedStatus === 'Approved' ? new Date().toISOString().substring(0, 10) : sub.approvalDate,
+        rejectionReason: finalizedStatus === 'Rejected' ? reason : sub.rejectionReason
+      };
+    }));
+
+    const roleName = currentRole === 'approver_vp' ? 'Approver (VP/SVP)' : 'Approver (Manager)';
+    logAudit('Approver', roleName, 'LINE_ITEM_REJECTED', submissionId, `Rejected individual request ${lineItemId} in ${submissionId}. Reason: "${reason}"`);
+    if (finalizedStatus === 'Rejected') {
+      addToast('error', 'Submission Rejected', `All requests in ${submissionId} were rejected.`);
+    } else if (finalizedStatus === 'Approved') {
+      addToast('success', 'Submission Finalized', `Rejected ${lineItemId}; remaining approved requests in ${submissionId} moved to Validation Workbench.`);
+    } else {
+      addToast('warning', 'Request Rejected', `Rejected individual request ${lineItemId} in ${submissionId}.`);
+    }
+  };
+
+  // Edit Individual Line Item in Approver Queue before Approval
+  const editApproverLineItem = (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => {
+    setSubmissions((prev) => prev.map((sub) => {
+      if (sub.id !== submissionId) return sub;
+      const updatedLines = sub.lineItems.map((line) => {
+        if (line.id !== lineItemId) return line;
+        const merged = { ...line, ...updatedLine };
+        merged.lineAmount = Number((merged.units * merged.unitRate).toFixed(2));
+        if (merged.costCenterAllocations && merged.costCenterAllocations.length > 0) {
+          merged.costCenterAllocations = merged.costCenterAllocations.map(alloc => ({
+            ...alloc,
+            amount: Number(((merged.lineAmount * alloc.percentage) / 100).toFixed(2))
+          }));
+        }
+        return merged;
+      });
+
+      const newTotal = updatedLines
+        .filter(l => l.approvalStatus !== 'Rejected')
+        .reduce((acc, l) => acc + l.lineAmount, 0);
+      const requiredApprovalLevel = newTotal > 2000 ? 'VP/SVP' : 'Manager/Director';
+
+      return {
+        ...sub,
+        lineItems: updatedLines,
+        totalAmount: newTotal,
+        requiredApprovalLevel
+      };
+    }));
+
+    const roleName = currentRole === 'approver_vp' ? 'Approver (VP/SVP)' : 'Approver (Manager)';
+    logAudit('Approver', roleName, 'APPROVER_LINE_ITEM_EDITED', submissionId, `Edited request ${lineItemId} in ${submissionId} prior to approval.`);
+    addToast('success', 'Request Updated', `Saved changes to ${lineItemId} in ${submissionId}.`);
   };
 
   // Resolve Line Item in Reviewer Workbench
@@ -802,15 +933,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       approveSubmission,
       massApproveSubmissions,
       rejectSubmission,
+      approveLineItem,
+      rejectLineItem,
+      editApproverLineItem,
       resolveLineItemException,
       bulkValidateSubmissions,
       generateEIBBatch,
+      exportEIBBatchExcel,
       runSandboxSimulation,
       fixSandboxErrors,
       promoteToProduction,
       resolveReconciliation,
       exportDepartmentExcel,
       exportPFGCostCenterReport,
+      importWorkdayEIBFile,
       addSessionType,
       updateSessionType,
       addCostCenter,
