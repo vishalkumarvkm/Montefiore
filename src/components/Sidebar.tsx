@@ -155,7 +155,7 @@ export const Sidebar: React.FC = () => {
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-blue-50 hover:text-brand-navy transition-colors"
           >
             <FileSpreadsheet className="w-4 h-4 text-brand-navy" />
-            <span>PFG Cost Center Report</span>
+            <span>FPG Finance File</span>
           </button>
         </div>
       </div>

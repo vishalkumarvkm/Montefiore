@@ -8,7 +8,9 @@ import {
   Wrench, 
   Download,
   Loader2, 
-  ShieldCheck
+  ShieldCheck,
+  Clock,
+  Building
 } from 'lucide-react';
 
 export const EIBWorkdaySimulator: React.FC = () => {
@@ -18,15 +20,29 @@ export const EIBWorkdaySimulator: React.FC = () => {
     exportEIBBatchExcel,
     runSandboxSimulation, 
     fixSandboxErrors, 
-    promoteToProduction 
+    promoteToProduction,
+    availablePayrollCycles,
+    currentPayrollCycle
   } = useApp();
 
   const [isSimulating, setIsSimulating] = useState(false);
+  const [payPeriodFilter, setPayPeriodFilter] = useState<string>('ALL');
+  const [deptFilter, setDeptFilter] = useState<string>('ALL');
 
-  const validatedSubmissions = submissions.filter(s => s.status === 'Validated');
-  const batchedSubmissions = submissions.filter(s => s.status === 'In EIB Batch' || s.status === 'Uploaded to Sandbox' || s.status === 'Sandbox Error');
-  const sandboxErrorsExist = submissions.some(s => s.status === 'Sandbox Error');
-  const cleanSandboxAchieved = submissions.some(s => s.status === 'Uploaded to Sandbox' && s.sandboxLoadSuccess);
+  const uniqueDepartments = Array.from(new Set(submissions.map(s => s.department))).sort();
+
+  const matchesScope = (sub: typeof submissions[number]) => {
+    const matchCycle = payPeriodFilter === 'ALL' || (sub.payrollCycle || currentPayrollCycle) === payPeriodFilter;
+    const matchDept = deptFilter === 'ALL' || sub.department.toLowerCase() === deptFilter.toLowerCase();
+    return matchCycle && matchDept;
+  };
+
+  const validatedSubmissions = submissions.filter(s => s.status === 'Validated' && matchesScope(s));
+  const batchedSubmissions = submissions.filter(
+    s => (s.status === 'In EIB Batch' || s.status === 'Uploaded to Sandbox' || s.status === 'Sandbox Error') && matchesScope(s)
+  );
+  const sandboxErrorsExist = batchedSubmissions.some(s => s.status === 'Sandbox Error');
+  const cleanSandboxAchieved = batchedSubmissions.some(s => s.status === 'Uploaded to Sandbox' && s.sandboxLoadSuccess);
 
   const handleSimulateSandbox = (shouldFail: boolean) => {
     setIsSimulating(true);
@@ -40,7 +56,7 @@ export const EIBWorkdaySimulator: React.FC = () => {
     <div className="space-y-6">
       
       {/* Banner */}
-      <div className="bg-[#003769] p-6 rounded-2xl text-white shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4 border border-slate-700/20">
+      <div className="bg-[#003769] p-6 rounded-2xl text-white shadow-xl flex flex-col xl:flex-row xl:items-center justify-between gap-4 border border-slate-700/20">
         <div>
           <div className="flex items-center gap-2">
             <span className="bg-white/10 text-[#acd3c0] text-xs font-extrabold px-2.5 py-0.5 rounded-full border border-white/20 uppercase tracking-wide">
@@ -54,44 +70,83 @@ export const EIBWorkdaySimulator: React.FC = () => {
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-2 gap-2.5 w-full xl:w-auto shrink-0">
           <button
-            onClick={generateEIBBatch}
+            onClick={() => generateEIBBatch(payPeriodFilter, deptFilter)}
             disabled={validatedSubmissions.length === 0}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5"
+            className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <FileSpreadsheet className="w-4 h-4" />
-            Generate EIB Batch ({validatedSubmissions.length})
+            <FileSpreadsheet className="w-4 h-4 shrink-0" />
+            <span>Generate EIB Batch ({validatedSubmissions.length})</span>
           </button>
 
           <button
-            onClick={exportEIBBatchExcel}
+            onClick={() => exportEIBBatchExcel(payPeriodFilter, deptFilter)}
             disabled={batchedSubmissions.length === 0 && validatedSubmissions.length === 0}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5"
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
             title="Download consolidated file in Workday EIB v45.0 (.xlsx) template format"
           >
-            <Download className="w-4 h-4" />
-            Download Workday EIB (.xlsx)
+            <Download className="w-4 h-4 shrink-0" />
+            <span>Download Workday EIB (.xlsx)</span>
           </button>
 
           <button
             onClick={() => handleSimulateSandbox(false)}
             disabled={batchedSubmissions.length === 0 || isSimulating}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5"
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            {isSimulating ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
-            Upload to Sandbox (Test)
+            {isSimulating ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <UploadCloud className="w-4 h-4 shrink-0" />}
+            <span>Upload to Sandbox (Test)</span>
           </button>
 
           <button
             onClick={() => handleSimulateSandbox(true)}
             disabled={batchedSubmissions.length === 0 || isSimulating}
-            className="px-3 py-2 bg-amber-600/80 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all"
+            className="px-3.5 py-2 bg-amber-600/80 hover:bg-amber-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center whitespace-nowrap"
             title="Simulate Workday Sandbox Error Response for Demo"
           >
-            Test Sandbox Error Scenario
+            <span>Test Sandbox Error Scenario</span>
           </button>
         </div>
+      </div>
+
+      {/* Pay Period & Department Filter Toolbar */}
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-xs font-bold text-slate-600">Pay Period:</span>
+            <select
+              value={payPeriodFilter}
+              onChange={(e) => setPayPeriodFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-hidden"
+            >
+              <option value="ALL">All Pay Periods</option>
+              {availablePayrollCycles.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Building className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-xs font-bold text-slate-600">Department:</span>
+            <select
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-hidden"
+            >
+              <option value="ALL">All Departments</option>
+              {uniqueDepartments.map(d => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <span className="text-[11px] font-semibold text-slate-500">
+          EIB generation &amp; export scoped to: <strong className="text-slate-800">{payPeriodFilter === 'ALL' ? 'All Pay Periods' : payPeriodFilter}</strong> &bull; <strong className="text-slate-800">{deptFilter === 'ALL' ? 'All Departments' : deptFilter}</strong>
+        </span>
       </div>
 
       {/* Lifecycle Flow Stepper */}

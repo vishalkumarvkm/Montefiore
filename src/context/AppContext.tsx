@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { 
   Role, 
   SessionSubmission, 
@@ -85,9 +85,12 @@ interface AppContextType {
   rejectLineItem: (submissionId: string, lineItemId: string, reason: string) => void;
   editApproverLineItem: (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => void;
   resolveLineItemException: (submissionId: string, lineItemId: string, updatedLine: Partial<SessionLineItem>) => void;
+  deleteSubmissionFromWorkbench: (submissionId: string, reason: string) => void;
+  bulkDeleteSubmissionsFromWorkbench: (submissionIds: string[], reason: string) => void;
+  deleteLineItemFromWorkbench: (submissionId: string, lineItemId: string, reason: string) => void;
   bulkValidateSubmissions: (submissionIds: string[]) => void;
-  generateEIBBatch: () => void;
-  exportEIBBatchExcel: () => void;
+  generateEIBBatch: (payrollCycle?: string, department?: string) => void;
+  exportEIBBatchExcel: (payrollCycle?: string, department?: string) => void;
   runSandboxSimulation: (shouldFail?: boolean) => void;
   fixSandboxErrors: () => void;
   promoteToProduction: () => void;
@@ -95,7 +98,7 @@ interface AppContextType {
 
   // Excel & Reporting Utilities
   exportDepartmentExcel: (department: string) => void;
-  exportPFGCostCenterReport: (payrollCycle?: string) => void;
+  exportPFGCostCenterReport: (payrollCycle?: string, department?: string, fpgOnly?: boolean) => void;
   importWorkdayEIBFile: (file: File) => Promise<void>;
 
   // Admin Actions
@@ -112,11 +115,59 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+const VALID_ROLES: Role[] = ['initiator', 'approver_manager', 'approver_vp', 'reviewer', 'admin'];
+const VALID_TABS: TabType[] = ['dashboard', 'new_submission', 'approvals', 'workbench', 'eib', 'reconciliation', 'audit', 'admin'];
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentRole, setCurrentRole] = useState<Role>('initiator');
-  const [activeTab, setActiveTab] = useState<TabType>('dashboard');
-  const [currentPayrollCycle, setCurrentPayrollCycle] = useState<string>('2026-BW17');
+  const [currentRole, setCurrentRole] = useState<Role>(() => {
+    try {
+      const saved = localStorage.getItem('spaa_current_role') as Role | null;
+      return saved && VALID_ROLES.includes(saved) ? saved : 'initiator';
+    } catch {
+      return 'initiator';
+    }
+  });
+  const [activeTab, setActiveTab] = useState<TabType>(() => {
+    try {
+      const saved = localStorage.getItem('spaa_active_tab') as TabType | null;
+      return saved && VALID_TABS.includes(saved) ? saved : 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
   const availablePayrollCycles = ['2026-BW17', '2026-BW16', '2026-BW15'];
+  const [currentPayrollCycle, setCurrentPayrollCycle] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('spaa_payroll_cycle');
+      return saved && availablePayrollCycles.includes(saved) ? saved : '2026-BW17';
+    } catch {
+      return '2026-BW17';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('spaa_current_role', currentRole);
+    } catch {
+      // ignore storage errors
+    }
+  }, [currentRole]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('spaa_active_tab', activeTab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('spaa_payroll_cycle', currentPayrollCycle);
+    } catch {
+      // ignore storage errors
+    }
+  }, [currentPayrollCycle]);
 
   const [isCostCenterModalOpen, setIsCostCenterModalOpen] = useState<boolean>(false);
   const [isEmployeeSearchModalOpen, setIsEmployeeSearchModalOpen] = useState<boolean>(false);
@@ -273,21 +324,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast('success', 'Workday EIB Export Ready', `Downloaded ${count} session pay records in Workday EIB format for ${department}.`);
   };
 
-  // Export Master EIB Batch Excel
-  const exportEIBBatchExcel = () => {
-    const targetSubs = submissions.filter(
-      s => s.status === 'In EIB Batch' || s.status === 'Uploaded to Sandbox' || s.status === 'Sandbox Error' || s.status === 'Validated'
-    );
+  // Export Master EIB Batch Excel (supports Pay Period & Department filtering)
+  const exportEIBBatchExcel = (payrollCycle?: string, department?: string) => {
+    const targetSubs = submissions.filter((s) => {
+      const isEibStatus = s.status === 'In EIB Batch' || s.status === 'Uploaded to Sandbox' || s.status === 'Sandbox Error' || s.status === 'Validated';
+      if (!isEibStatus) return false;
+      const matchCycle = !payrollCycle || payrollCycle === 'ALL' || (s.payrollCycle || currentPayrollCycle) === payrollCycle;
+      const matchDept = !department || department === 'ALL' || s.department.toLowerCase() === department.toLowerCase();
+      return matchCycle && matchDept;
+    });
 
     if (targetSubs.length === 0) {
-      addToast('warning', 'No EIB Records', 'No validated or batched submissions available to export.');
+      addToast('warning', 'No EIB Records', 'No validated or batched submissions match the selected Pay Period and Department.');
       return;
     }
 
-    const filename = `Montefiore_Workday_EIB_Master_${new Date().toISOString().substring(0, 10)}.xlsx`;
+    const cycleTag = payrollCycle && payrollCycle !== 'ALL' ? payrollCycle : 'AllCycles';
+    const deptTag = department && department !== 'ALL' ? department.replace(/[^a-zA-Z0-9]/g, '_') : 'AllDepts';
+    const filename = `Montefiore_Workday_EIB_Master_${cycleTag}_${deptTag}_${new Date().toISOString().substring(0, 10)}.xlsx`;
     const count = downloadWorkdayEIBExcel(filename, targetSubs, costCenters);
     logAudit('Compensation Reviewer', 'Reviewer', 'EIB_EXCEL_EXPORTED', 'BATCH-MASTER', `Exported ${count} line items in Workday EIB v45.0 format (${filename}).`);
-    addToast('success', 'Workday EIB Master Downloaded', `Exported ${count} records in Workday EIB v45.0 format.`);
+    addToast('success', 'Workday EIB Master Downloaded', `Exported ${count} records in Workday EIB v45.0 format (${cycleTag} / ${deptTag}).`);
   };
 
   // Import Workday EIB (.xlsx) file into Submissions Queue
@@ -332,84 +389,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Export Cost Center Reporting for PFG & Finance
-  const exportPFGCostCenterReport = (payrollCycle?: string) => {
-    const cycle = payrollCycle || currentPayrollCycle;
-    const targetSubs = submissions.filter(s => s.payrollCycle === cycle || !payrollCycle);
+  // Export FPG Finance File (aligned with Workday EIB v45.0 Master File format)
+  const exportPFGCostCenterReport = (payrollCycle?: string, department?: string, fpgOnly: boolean = true) => {
+    const cycle = payrollCycle && payrollCycle !== 'All' ? payrollCycle : undefined;
+    const dept = department && department !== 'All' ? department : undefined;
 
-    const map = new Map<string, {
-      code: string;
-      desc: string;
-      company: string;
-      units: number;
-      amount: number;
-      employees: Set<string>;
-      linesCount: number;
-      isPFG: boolean;
-      depts: Set<string>;
-    }>();
+    const filteredSubs = submissions
+      .filter((s) => {
+        const matchCycle = !cycle || s.payrollCycle === cycle;
+        const matchDept = !dept || s.department.toLowerCase() === dept.toLowerCase();
+        return matchCycle && matchDept;
+      })
+      .map((sub) => {
+        if (!fpgOnly) return sub;
+        const fpgLines = sub.lineItems.filter((line) =>
+          line.costCenterAllocations.some((alloc) => {
+            const ccDef = costCenters.find((c) => c.code === alloc.costCenterCode);
+            return (
+              alloc.costCenterCode.includes('PFG') ||
+              alloc.costCenterCode.includes('FPG') ||
+              (ccDef?.company.includes('PFG') ?? false) ||
+              (ccDef?.company.includes('FPG') ?? false)
+            );
+          })
+        );
+        return { ...sub, lineItems: fpgLines };
+      })
+      .filter((sub) => sub.lineItems.length > 0);
 
-    targetSubs.forEach(sub => {
-      sub.lineItems.forEach(line => {
-        line.costCenterAllocations.forEach(alloc => {
-          const ccDef = costCenters.find(c => c.code === alloc.costCenterCode);
-          const isPFG = alloc.costCenterCode.includes('PFG') || (ccDef?.company.includes('PFG') ?? false);
-          
-          if (!map.has(alloc.costCenterCode)) {
-            map.set(alloc.costCenterCode, {
-              code: alloc.costCenterCode,
-              desc: ccDef?.description || 'Cost Center',
-              company: ccDef?.company || 'Montefiore Health System',
-              units: 0,
-              amount: 0,
-              employees: new Set<string>(),
-              linesCount: 0,
-              isPFG,
-              depts: new Set<string>()
-            });
-          }
+    if (filteredSubs.length === 0) {
+      addToast('warning', 'No FPG Finance Records', 'No matching FPG Finance records found for the selected filters.');
+      return;
+    }
 
-          const entry = map.get(alloc.costCenterCode)!;
-          entry.units += line.units * (alloc.percentage / 100);
-          entry.amount += alloc.amount;
-          entry.employees.add(line.employeeEzid);
-          entry.linesCount += 1;
-          entry.depts.add(sub.department);
-        });
-      });
-    });
-
-    const headers = [
-      'Cost Center Code',
-      'Cost Center Description',
-      'Operating Entity / Company',
-      'Associated Departments',
-      'Is PFG Group',
-      'Payroll Cycle',
-      'Allocated Units',
-      'Total Allocated Amount ($)',
-      'Physicians Count',
-      'Total Session Lines',
-      'Finance Review Status'
-    ];
-
-    const rows: (string | number)[][] = Array.from(map.values()).map(item => [
-      item.code,
-      item.desc,
-      item.company,
-      Array.from(item.depts).join(', '),
-      item.isPFG ? 'YES (PFG Faculty)' : 'No (Hospital Core)',
-      cycle,
-      item.units.toFixed(1),
-      item.amount.toFixed(2),
-      item.employees.size,
-      item.linesCount,
-      'Pending Finance Approval'
-    ]);
-
-    const filename = `Montefiore_PFG_Finance_CostCenter_Report_${cycle}_${new Date().toISOString().substring(0, 10)}.csv`;
-    downloadCSV(filename, headers, rows);
-    addToast('success', 'PFG Finance Report Exported', `Generated Cost Center breakdown for ${rows.length} cost centers.`);
+    const cycleTag = cycle || 'AllCycles';
+    const deptTag = dept ? dept.replace(/[^a-zA-Z0-9]/g, '_') : 'AllDepts';
+    const filename = `Montefiore_FPG_Finance_File_${cycleTag}_${deptTag}_${new Date().toISOString().substring(0, 10)}.xlsx`;
+    const count = downloadWorkdayEIBExcel(filename, filteredSubs, costCenters);
+    logAudit('Finance / Reviewer', currentRole, 'FPG_FINANCE_FILE_EXPORTED', 'FPG-FINANCE', `Exported FPG Finance File (${count} records) in Workday EIB v45.0 format (${filename}).`);
+    addToast('success', 'FPG Finance File Exported', `Downloaded ${count} records in Workday EIB-aligned format (${filename}).`);
   };
 
   // Create New Submission
@@ -690,6 +708,118 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast('success', 'Item Resolved', `Updated line item in ${submissionId}.`);
   };
 
+  // Delete Submission in Validation Workbench (Reviewer / Admin only, audit-tracked)
+  const deleteSubmissionFromWorkbench = (submissionId: string, reason: string) => {
+    if (currentRole !== 'reviewer' && currentRole !== 'admin') {
+      addToast('error', 'Access Denied', 'Only Compensation Reviewers or Administrators can delete records from the Validation Workbench.');
+      return;
+    }
+    const target = submissions.find(s => s.id === submissionId);
+    if (!target) return;
+
+    setSubmissions((prev) => prev.filter((sub) => sub.id !== submissionId));
+
+    const actorLabel = currentRole === 'admin' ? 'Administrator' : 'Compensation Reviewer';
+    const roleLabel = currentRole === 'admin' ? 'Admin' : 'Reviewer';
+    const entry: AuditLogEntry = {
+      id: `AUD-${Math.floor(1000 + Math.random() * 9000)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      actor: actorLabel,
+      role: roleLabel,
+      action: 'WORKBENCH_RECORD_DELETED',
+      submissionId,
+      details: `Deleted submission ${submissionId} (${target.department}, $${target.totalAmount.toFixed(2)}, ${target.lineItems.length} line items). Reason: "${reason}"`,
+      beforeState: `${target.status} ($${target.totalAmount.toFixed(2)})`,
+      afterState: 'DELETED'
+    };
+    setAuditLogs((prev) => [entry, ...prev]);
+    logAgentActivity('Exception & Resolution Agent', `Record ${submissionId} deleted from Validation Workbench by ${actorLabel}. Reason: ${reason}`, 'warning', submissionId);
+    addToast('warning', 'Record Deleted', `Submission ${submissionId} removed and logged in Audit Trail.`);
+  };
+
+  // Bulk Delete Submissions in Validation Workbench (Reviewer / Admin only, audit-tracked)
+  const bulkDeleteSubmissionsFromWorkbench = (submissionIds: string[], reason: string) => {
+    if (currentRole !== 'reviewer' && currentRole !== 'admin') {
+      addToast('error', 'Access Denied', 'Only Compensation Reviewers or Administrators can delete records from the Validation Workbench.');
+      return;
+    }
+    if (submissionIds.length === 0) return;
+
+    const idSet = new Set(submissionIds);
+    const targets = submissions.filter(s => idSet.has(s.id));
+    if (targets.length === 0) return;
+
+    const totalDeletedAmount = targets.reduce((acc, s) => acc + s.totalAmount, 0);
+    setSubmissions((prev) => prev.filter((sub) => !idSet.has(sub.id)));
+
+    const actorLabel = currentRole === 'admin' ? 'Administrator' : 'Compensation Reviewer';
+    const roleLabel = currentRole === 'admin' ? 'Admin' : 'Reviewer';
+    const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
+
+    const newEntries: AuditLogEntry[] = targets.map((target) => ({
+      id: `AUD-${Math.floor(1000 + Math.random() * 9000)}`,
+      timestamp,
+      actor: actorLabel,
+      role: roleLabel,
+      action: 'WORKBENCH_BULK_DELETED',
+      submissionId: target.id,
+      details: `Bulk deleted submission ${target.id} (${target.department}, $${target.totalAmount.toFixed(2)}) in batch of ${targets.length}. Reason: "${reason}"`,
+      beforeState: `${target.status} ($${target.totalAmount.toFixed(2)})`,
+      afterState: 'DELETED'
+    }));
+
+    setAuditLogs((prev) => [...newEntries, ...prev]);
+    logAgentActivity('Exception & Resolution Agent', `Bulk deleted ${targets.length} records ($${totalDeletedAmount.toFixed(2)}) from Validation Workbench by ${actorLabel}. Reason: ${reason}`, 'warning');
+    addToast('warning', 'Records Deleted', `Removed ${targets.length} submissions and logged to Audit Trail.`);
+  };
+
+  // Delete Individual Line Item in Validation Workbench (Reviewer / Admin only, audit-tracked)
+  const deleteLineItemFromWorkbench = (submissionId: string, lineItemId: string, reason: string) => {
+    if (currentRole !== 'reviewer' && currentRole !== 'admin') {
+      addToast('error', 'Access Denied', 'Only Compensation Reviewers or Administrators can delete line items from the Validation Workbench.');
+      return;
+    }
+    const targetSub = submissions.find(s => s.id === submissionId);
+    if (!targetSub) return;
+    const targetLine = targetSub.lineItems.find(l => l.id === lineItemId);
+    if (!targetLine) return;
+
+    const remainingLines = targetSub.lineItems.filter(l => l.id !== lineItemId);
+    const actorLabel = currentRole === 'admin' ? 'Administrator' : 'Compensation Reviewer';
+    const roleLabel = currentRole === 'admin' ? 'Admin' : 'Reviewer';
+
+    if (remainingLines.length === 0) {
+      setSubmissions((prev) => prev.filter(s => s.id !== submissionId));
+    } else {
+      const newTotal = Number(remainingLines.reduce((acc, l) => acc + l.lineAmount, 0).toFixed(2));
+      const hasExceptions = remainingLines.some(l => l.lineStatus !== 'valid');
+      setSubmissions((prev) => prev.map((sub) => {
+        if (sub.id !== submissionId) return sub;
+        return {
+          ...sub,
+          lineItems: remainingLines,
+          totalAmount: newTotal,
+          status: hasExceptions ? 'Attention Required' : sub.status
+        };
+      }));
+    }
+
+    const entry: AuditLogEntry = {
+      id: `AUD-${Math.floor(1000 + Math.random() * 9000)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      actor: actorLabel,
+      role: roleLabel,
+      action: 'WORKBENCH_LINE_DELETED',
+      submissionId,
+      details: `Deleted line item ${lineItemId} (${targetLine.employeeName}, $${targetLine.lineAmount.toFixed(2)}) from ${submissionId}. Reason: "${reason}"`,
+      beforeState: `${targetSub.lineItems.length} lines ($${targetSub.totalAmount.toFixed(2)})`,
+      afterState: remainingLines.length === 0 ? 'SUBMISSION_DELETED' : `${remainingLines.length} lines`
+    };
+    setAuditLogs((prev) => [entry, ...prev]);
+    logAgentActivity('Exception & Resolution Agent', `Line ${lineItemId} deleted from ${submissionId} by ${actorLabel}. Reason: ${reason}`, 'warning', submissionId);
+    addToast('warning', 'Line Item Deleted', `Removed ${lineItemId} from ${submissionId} and logged in Audit Trail.`);
+  };
+
   // Bulk Validate Submissions
   const bulkValidateSubmissions = (submissionIds: string[]) => {
     setSubmissions((prev) => prev.map((sub) => {
@@ -712,23 +842,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast('success', 'Submissions Validated', `${submissionIds.length} submissions marked as Validated.`);
   };
 
-  // Generate EIB Batch
-  const generateEIBBatch = () => {
+  // Generate EIB Batch (supports Pay Period & Department filtering)
+  const generateEIBBatch = (payrollCycle?: string, department?: string) => {
     let count = 0;
     setSubmissions((prev) => prev.map((sub) => {
-      if (sub.status === 'Validated') {
+      const matchCycle = !payrollCycle || payrollCycle === 'ALL' || (sub.payrollCycle || currentPayrollCycle) === payrollCycle;
+      const matchDept = !department || department === 'ALL' || sub.department.toLowerCase() === department.toLowerCase();
+      if (sub.status === 'Validated' && matchCycle && matchDept) {
         count++;
         return { ...sub, status: 'In EIB Batch' };
       }
       return sub;
     }));
 
+    const scopeLabel = `${payrollCycle && payrollCycle !== 'ALL' ? payrollCycle : 'All Pay Periods'} / ${department && department !== 'ALL' ? department : 'All Departments'}`;
     if (count > 0) {
-      logAudit('Compensation Reviewer', 'Reviewer', 'EIB_BATCH_GENERATED', 'BATCH-MASTER', `Consolidated ${count} validated submissions into Workday EIB Master Template.`);
-      logAgentActivity('EIB Generation Agent', `Auto-converted ${count} validated submissions into Workday EIB XML format.`, 'info');
-      addToast('success', 'EIB Batch Generated', `${count} submissions added to Workday EIB Master File.`);
+      logAudit('Compensation Reviewer', 'Reviewer', 'EIB_BATCH_GENERATED', 'BATCH-MASTER', `Consolidated ${count} validated submissions (${scopeLabel}) into Workday EIB Master Template.`);
+      logAgentActivity('EIB Generation Agent', `Auto-converted ${count} validated submissions (${scopeLabel}) into Workday EIB v45.0 format.`, 'info');
+      addToast('success', 'EIB Batch Generated', `${count} submissions (${scopeLabel}) added to Workday EIB Master File.`);
     } else {
-      addToast('info', 'No Validated Submissions', 'There are no submissions in Validated status to batch.');
+      addToast('info', 'No Validated Submissions', `No Validated submissions found for ${scopeLabel}.`);
     }
   };
 
@@ -937,6 +1070,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       rejectLineItem,
       editApproverLineItem,
       resolveLineItemException,
+      deleteSubmissionFromWorkbench,
+      bulkDeleteSubmissionsFromWorkbench,
+      deleteLineItemFromWorkbench,
       bulkValidateSubmissions,
       generateEIBBatch,
       exportEIBBatchExcel,

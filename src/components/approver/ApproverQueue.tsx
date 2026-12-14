@@ -384,11 +384,11 @@ export const ApproverQueue: React.FC = () => {
         </div>
 
         {/* Desktop View: Full Data Table (>= md) */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[850px]">
+        <div className="hidden md:block">
+          <table className="w-full text-left text-[11px] border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider whitespace-nowrap">
-                <th className="p-3.5 w-10 text-center">
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider">
+                <th className="px-2 py-3 w-8 text-center">
                   <input
                     type="checkbox"
                     checked={pendingApprovals.length > 0 && selectedIds.length === pendingApprovals.length}
@@ -396,20 +396,19 @@ export const ApproverQueue: React.FC = () => {
                     className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
                   />
                 </th>
-                <th className="p-3.5">Submission ID</th>
-                <th className="p-3.5">Payroll Cycle</th>
-                <th className="p-3.5">Initiator</th>
-                <th className="p-3.5">Department</th>
-                <th className="p-3.5">Date</th>
-                <th className="p-3.5 text-right">Total Amount</th>
-                <th className="p-3.5">Threshold Level</th>
-                <th className="p-3.5 text-center">Actions</th>
+                <th className="px-2 py-3">Submission</th>
+                <th className="px-2 py-3">Initiator</th>
+                <th className="px-2 py-3">Department</th>
+                <th className="px-2 py-3">Date</th>
+                <th className="px-2 py-3 text-right">Amount</th>
+                <th className="px-2 py-3">Level</th>
+                <th className="px-2 py-3 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
               {pendingApprovals.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
+                  <td colSpan={8} className="p-8 text-center text-slate-400">
                     No submissions pending approval for your authorization level.
                   </td>
                 </tr>
@@ -417,11 +416,11 @@ export const ApproverQueue: React.FC = () => {
                 pendingApprovals.map((sub) => (
                   <tr 
                     key={sub.id} 
-                    className={`hover:bg-slate-50/80 transition-colors whitespace-nowrap ${
+                    className={`hover:bg-slate-50/80 transition-colors ${
                       selectedIds.includes(sub.id) ? 'bg-emerald-50/40' : ''
                     }`}
                   >
-                    <td className="p-3.5 text-center">
+                    <td className="px-2 py-3 text-center">
                       <input
                         type="checkbox"
                         checked={selectedIds.includes(sub.id)}
@@ -429,16 +428,18 @@ export const ApproverQueue: React.FC = () => {
                         className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
                       />
                     </td>
-                    <td className="p-3.5 font-bold text-[#003769]">{sub.id}</td>
-                    <td className="p-3.5 font-mono text-slate-600 font-semibold">{sub.payrollCycle || currentPayrollCycle}</td>
-                    <td className="p-3.5">{sub.initiatorName}</td>
-                    <td className="p-3.5">{sub.department}</td>
-                    <td className="p-3.5 font-mono text-slate-500">{sub.submissionDate}</td>
-                    <td className="p-3.5 text-right font-extrabold text-slate-900">
+                    <td className="px-2 py-3">
+                      <div className="font-bold text-[#003769] leading-tight">{sub.id}</div>
+                      <div className="font-mono text-[10px] text-slate-400">{sub.payrollCycle || currentPayrollCycle}</div>
+                    </td>
+                    <td className="px-2 py-3">{sub.initiatorName}</td>
+                    <td className="px-2 py-3">{sub.department}</td>
+                    <td className="px-2 py-3 font-mono text-slate-500 whitespace-nowrap">{sub.submissionDate}</td>
+                    <td className="px-2 py-3 text-right font-extrabold text-slate-900 whitespace-nowrap">
                       ${sub.totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </td>
-                    <td className="p-3.5">
-                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                    <td className="px-2 py-3 whitespace-nowrap">
+                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${
                         sub.totalAmount > 2000 
                           ? 'bg-purple-100 text-purple-800 border border-purple-200' 
                           : 'bg-blue-100 text-blue-800 border border-blue-200'
@@ -446,7 +447,7 @@ export const ApproverQueue: React.FC = () => {
                         {sub.requiredApprovalLevel}
                       </span>
                     </td>
-                    <td className="p-3.5">
+                    <td className="px-2 py-3 whitespace-nowrap">
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           onClick={() => openReviewModal(sub)}

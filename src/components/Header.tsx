@@ -97,14 +97,14 @@ export const Header: React.FC = () => {
               <span className="hidden md:inline">Employee Lookup</span>
             </button>
 
-            {/* PFG Cost Center Report Button */}
+            {/* FPG Finance File Button */}
             <button
               onClick={() => setIsCostCenterModalOpen(true)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 bg-slate-100 hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-brand-navy rounded-xl border border-slate-300 text-xs font-semibold transition-all shadow-2xs"
-              title="PFG Cost Center Distribution Report for Finance"
+              title="FPG Finance File (Workday EIB-aligned)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500" />
-              <span className="hidden lg:inline">PFG Finance Report</span>
+              <span className="hidden lg:inline">FPG Finance File</span>
             </button>
 
             {/* Custom Responsive Role Dropdown */}
