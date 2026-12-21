@@ -11,8 +11,6 @@ import { EIBWorkdaySimulator } from './components/reviewer/EIBWorkdaySimulator';
 import { ReconciliationDashboard } from './components/reconciliation/ReconciliationDashboard';
 import { AuditLogView } from './components/audit/AuditLogView';
 import { AdminConsole } from './components/admin/AdminConsole';
-import { AgentHubDrawer } from './components/agent/AgentHubDrawer';
-import { FloatingBotButton } from './components/agent/FloatingBotButton';
 import { CostCenterReportModal } from './components/reports/CostCenterReportModal';
 import { EmployeeSessionLookupModal } from './components/search/EmployeeSessionLookupModal';
 
@@ -53,8 +51,6 @@ const MainLayout: React.FC = () => {
           </div>
         </main>
       </div>
-      <FloatingBotButton />
-      <AgentHubDrawer />
       <CostCenterReportModal />
       <EmployeeSessionLookupModal />
       <ToastContainer />
